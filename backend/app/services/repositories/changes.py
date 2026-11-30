@@ -21,7 +21,7 @@ SENSITIVE_NAMES = {
     "keystore.properties", "secrets.properties", "credentials.json",
 }
 SENSITIVE_EXTENSIONS = {".jks", ".keystore", ".pem", ".key", ".p12", ".pfx", ".p8", ".mobileprovision"}
-CI_PATHS = (".github/workflows/", ".circleci/", "fastlane/", ".gitlab-ci.yml", "Jenkinsfile",
+CI_PATHS = (".github/", ".circleci/", "fastlane/", ".gitlab-ci.yml", "Jenkinsfile",
             "bitrise.yml", "codemagic.yaml", "azure-pipelines.yml")
 STATUS_NAMES = {"A": "added", "M": "modified", "D": "deleted", "R": "renamed",
                 "C": "copied", "T": "type_changed"}
@@ -48,7 +48,9 @@ def categorize(path: str) -> str:
     if is_test_path(path):
         return "test"
     if (name in BUILD_FILE_NAMES or name.endswith((".gradle", ".gradle.kts"))
-            or path.startswith("gradle/") or ".xcodeproj/" in path):
+            or path.startswith("gradle/") or ".xcodeproj/" in path
+            or "/dependencies/" in f"/{path}"                     # dependency lock/baseline files
+            or (name.endswith(".properties") and "gradle" in name.lower())):
         return "build"
     if name in ("AndroidManifest.xml", "Info.plist"):
         return "manifest"

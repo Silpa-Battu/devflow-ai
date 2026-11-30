@@ -76,3 +76,19 @@ def test_ref_outside_history(fake_android_repo):
 def test_list_commits(fake_android_repo):
     commits = changes.list_commits(fake_android_repo)
     assert [c["message"] for c in commits] == ["Simplify login", "Initial app"]
+
+
+@pytest.mark.parametrize("path, expected", [
+    (".github/workflows/build.yml", "ci"),
+    (".github/ci-gradle.properties", "ci"),
+    ("app/build.gradle.kts", "build"),
+    ("app/dependencies/prodReleaseRuntimeClasspath.txt", "build"),
+    ("gradle/libs.versions.toml", "build"),
+    ("app/src/main/AndroidManifest.xml", "manifest"),
+    ("app/src/main/res/values/strings.xml", "resource"),
+    ("app/src/main/kotlin/MainActivity.kt", "source"),
+    ("app/src/test/kotlin/MainActivityTest.kt", "test"),
+    ("README.md", "docs"),
+])
+def test_categorize(path, expected):
+    assert changes.categorize(path) == expected
