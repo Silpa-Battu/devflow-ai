@@ -60,8 +60,8 @@ flowchart LR
 | Mobile rules engine: permissions, exported components, cleartext, SDK levels, versioning, dependency changes, hardcoded secrets, missing tests | Done |
 | Pull-request mode: analyse a PR by link (merge base → head, like GitHub's Files tab) | Done |
 | Risk and user-impact estimate: explained score, affected user groups, rollout plan | Done |
-| CI/CD failure analysis (GitHub Actions) | Planned |
-| Release recommendation + approval audit log | Planned |
+| CI/CD analysis: GitHub Actions failures with exact log evidence, root-cause hypotheses, flaky/slow-step detection, workflow optimizations, pasted-log analysis | Done |
+| Release recommendation (Ready / Ready with warnings / Blocked / Insufficient evidence) + human approval audit trail + Markdown report | Done |
 | Developer dashboard (Next.js) | Planned |
 | Evaluation dataset and measured results | Planned |
 
@@ -112,6 +112,11 @@ pytest
 | POST | `/repositories/{id}/pulls/{n}/reviews` | Rules + AI review of a PR (background job) |
 | GET | `/repositories/{id}/risk?review_id=…` | Risk level, every scoring factor, affected users, rollout plan |
 | GET | `/repositories/{id}/pulls/{n}/risk` | The same for a PR |
+| GET | `/repositories/{id}/ci?head=…` / `/repositories/{id}/pulls/{n}/ci` | CI status, failed-step log analysis, pipeline history and optimizations |
+| POST | `/ci/analyze-log` | Paste any CI log (GitHub Actions, Jenkins, Bitrise…) to find the failure |
+| POST | `/repositories/{id}/assessments` | Release recommendation from rules, AI review, risk and CI (`pr_number`, `review_id` optional) |
+| POST | `/assessments/{id}/decision` | Human approve / reject (recorded once; overriding a block needs a written reason) |
+| GET | `/assessments/{id}/report.md` | Markdown release report for a PR, ticket or release notes |
 
 ## Mobile rules (instant, no AI)
 
@@ -138,6 +143,19 @@ permissions, startup, networking, notifications, navigation, WebView), build cha
 findings, and whether tests changed. "Critical" is only possible when there is a critical finding.
 The output names which users are likely affected and recommends a rollout plan (normal, staged,
 feature-flagged, or do-not-release). It is an indicator, not a validated prediction model.
+
+## Release decision
+
+| Status | When |
+|---|---|
+| ⛔ Blocked | A critical finding, or a failing CI pipeline |
+| ❔ Insufficient evidence | Required evidence is missing (e.g. no CI results for the commit) |
+| ⚠️ Ready with warnings | No blockers, but high-severity findings, medium/high risk, or no AI review |
+| ✅ Ready | Required checks passed and no notable risks |
+
+DevFlow never approves a release. A developer records **approve** or **reject** with their name.
+Decisions can't be edited afterwards, and approving against a Blocked / Insufficient-evidence
+recommendation requires a written justification, which is flagged in the audit trail.
 
 ## Example finding
 
@@ -173,6 +191,8 @@ backend/
       review/         diff context, redaction, validation, review jobs
       rules/          deterministic mobile release checks
       risk/           explainable risk score and user-impact estimate
+      cicd/           CI log analysis, GitHub Actions evidence, workflow optimizations
+      release/        readiness policy, decision audit trail, Markdown report
   tests/          unit + API tests (no internet or Ollama needed)
 ```
 

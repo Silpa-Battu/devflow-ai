@@ -38,6 +38,24 @@ class GitHubClient:
             raise GitHubError(f"GitHub returned {response.status_code}.")
         return response.json()
 
+    def get_text(self, path: str, max_bytes: int = 3_000_000) -> str:
+        """Download plain text (e.g. a job log). GitHub redirects logs to storage; httpx drops
+        the Authorization header when it follows a redirect to another host."""
+        import httpx
+
+        try:
+            with httpx.Client(timeout=60.0, transport=self.transport, follow_redirects=True) as client:
+                response = client.get(f"{self.api_base}{path}", headers=self._headers())
+        except httpx.HTTPError as exc:
+            raise GitHubError(f"Could not download from GitHub: {exc}")
+        if response.status_code in (401, 403):
+            raise GitHubError("GitHub needs a token to download CI logs. Add GITHUB_TOKEN to backend/.env.")
+        if response.status_code == 410:
+            raise GitHubError("This log has expired on GitHub (logs are kept for a limited time).")
+        if response.status_code != 200:
+            raise GitHubError(f"GitHub returned {response.status_code} for the log.")
+        return response.text[-max_bytes:]
+
     def get_pull_request(self, owner: str, repo: str, number: int) -> dict:
         data = self.get_json(f"/repos/{owner}/{repo}/pulls/{number}")
         base, head = data["base"], data["head"]
