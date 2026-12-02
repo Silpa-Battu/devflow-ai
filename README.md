@@ -59,7 +59,7 @@ flowchart LR
 | AI code review: background jobs, schema-constrained output, validated findings | Done |
 | Mobile rules engine: permissions, exported components, cleartext, SDK levels, versioning, dependency changes, hardcoded secrets, missing tests | Done |
 | Pull-request mode: analyse a PR by link (merge base → head, like GitHub's Files tab) | Done |
-| Risk and user-impact estimate | Planned |
+| Risk and user-impact estimate: explained score, affected user groups, rollout plan | Done |
 | CI/CD failure analysis (GitHub Actions) | Planned |
 | Release recommendation + approval audit log | Planned |
 | Developer dashboard (Next.js) | Planned |
@@ -110,6 +110,8 @@ pytest
 | POST | `/pulls/import` | Import a pull request by link; returns exactly the files it changes |
 | GET | `/repositories/{id}/pulls/{n}/rules` | Mobile rule checks on a PR |
 | POST | `/repositories/{id}/pulls/{n}/reviews` | Rules + AI review of a PR (background job) |
+| GET | `/repositories/{id}/risk?review_id=…` | Risk level, every scoring factor, affected users, rollout plan |
+| GET | `/repositories/{id}/pulls/{n}/risk` | The same for a PR |
 
 ## Mobile rules (instant, no AI)
 
@@ -127,6 +129,15 @@ pytest
 
 On Google's [Now in Android](https://github.com/android/nowinandroid) app, the last 20 commits produced
 8 rule findings, all real dependency changes, including the Android Gradle Plugin 8 → 9 major upgrade.
+
+## Risk and user impact
+
+The risk indicator is deliberately simple and transparent: every point is listed with its reason
+and evidence. It considers change size, sensitive app areas (authentication, payments, stored data,
+permissions, startup, networking, notifications, navigation, WebView), build changes, rule and AI
+findings, and whether tests changed. "Critical" is only possible when there is a critical finding.
+The output names which users are likely affected and recommends a rollout plan (normal, staged,
+feature-flagged, or do-not-release). It is an indicator, not a validated prediction model.
 
 ## Example finding
 
@@ -161,6 +172,7 @@ backend/
       repositories/   import, detection, change analysis
       review/         diff context, redaction, validation, review jobs
       rules/          deterministic mobile release checks
+      risk/           explainable risk score and user-impact estimate
   tests/          unit + API tests (no internet or Ollama needed)
 ```
 

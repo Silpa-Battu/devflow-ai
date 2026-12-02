@@ -1,13 +1,14 @@
 """Entry point: creates the FastAPI app and plugs in each module's routes."""
 from fastapi import FastAPI
 
-from app.api import health, pulls, repositories, reviews
+from app.api import health, pulls, repositories, reviews, risk
 
 app = FastAPI(title="DevFlow AI", version="0.5.0")
 app.include_router(health.router)
 app.include_router(repositories.router)
 app.include_router(reviews.router)
 app.include_router(pulls.router)
+app.include_router(risk.router)
 
 
 @app.get("/")

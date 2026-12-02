@@ -83,3 +83,18 @@ def test_rules_endpoint(setup):
     body = response.json()
     assert body["severity_counts"]["critical"] == 1
     assert body["findings"][0]["id"] == "R001"
+
+
+def test_risk_endpoint(setup):
+    body = client.get("/repositories/demo__fake-app/risk").json()
+    assert body["level"] == "critical"                  # committed .env
+    assert body["review_id"] == ""
+
+    job = client.post("/repositories/demo__fake-app/reviews", json={}).json()
+    with_ai = client.get("/repositories/demo__fake-app/risk", params={"review_id": job["id"]}).json()
+    assert with_ai["confidence"] == "medium"
+    assert with_ai["finding_counts"]["high"] == 1       # the AI finding is now included
+
+    other = client.get("/repositories/demo__fake-app/risk",
+                       params={"base": "HEAD~1", "head": "HEAD~1", "review_id": job["id"]})
+    assert other.status_code == 400                      # review was for different commits
