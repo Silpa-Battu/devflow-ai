@@ -43,6 +43,22 @@ export function Sidebar({ health, offline }: { health: Health | null; offline: b
   );
 }
 
+export function MobileBar({ health, offline }: { health: Health | null; offline: boolean }) {
+  const aiReady = health?.ollama === "reachable" && health.model_installed;
+  return (
+    <div className="flex items-center justify-between rounded-2xl border border-white/5 bg-[#0b0b1e] px-4 py-3 lg:hidden">
+      <div className="flex items-center gap-2">
+        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-violet-500 to-indigo-600 font-bold">∞</div>
+        <p className="font-semibold">DevFlow <span className="text-violet-400">AI</span></p>
+      </div>
+      <p className="flex items-center gap-2 text-xs text-slate-400">
+        <span className={`h-2 w-2 rounded-full ${offline ? "bg-red-500" : "bg-emerald-400"}`} />
+        {offline ? "Backend offline" : aiReady ? `Online · ${health?.model}` : "Online · AI unavailable"}
+      </p>
+    </div>
+  );
+}
+
 const FEATURES = [
   ["check", "Code review", "with evidence"],
   ["shield", "Explained risk", "and user impact"],
@@ -202,7 +218,9 @@ export function RecentActivity({ s, onOpen }: { s: Summary | null; onOpen: (id: 
             <span>{STATUS_TEXT[r.status][0]}</span>
             <span className="flex-1">
               {r.repo_id.replace("__", "/")}{r.pr_number ? ` #${r.pr_number}` : ""}: {STATUS_TEXT[r.status][1]}
-              {r.decision && <span className="text-slate-500"> · {r.decision}d by {r.reviewer}</span>}
+              {r.decision && (
+                <span className="text-slate-500"> · {r.decision === "approve" ? "approved" : "rejected"} by {r.reviewer}</span>
+              )}
             </span>
             <span className="text-xs text-slate-500">{ago(r.created_at)}</span>
           </button>

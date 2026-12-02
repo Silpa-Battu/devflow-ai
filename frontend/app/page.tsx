@@ -5,7 +5,7 @@ import { api, ApiError } from "@/lib/api";
 import type { Assessment, Health, PullImport, ReviewJob, Summary } from "@/lib/types";
 import { CiPanel, ChecksPanel, FindingsPanel, RiskPanel, StatusBanner } from "@/components/panels";
 import { DecisionPanel } from "@/components/decision";
-import { Hero, RecentActivity, RiskDonut, Sidebar, StagePipeline, StatCards } from "@/components/overview";
+import { Hero, MobileBar, RecentActivity, RiskDonut, Sidebar, StagePipeline, StatCards } from "@/components/overview";
 import { Icon } from "@/components/icons";
 import { Card, Pill, Spinner } from "@/components/ui";
 
@@ -119,6 +119,7 @@ export default function Dashboard() {
       <Sidebar health={health} offline={offline} />
 
       <main className="min-w-0 flex-1 space-y-6 p-6 lg:p-8">
+        <MobileBar health={health} offline={offline} />
         <Hero>
           <div className="flex flex-col gap-3 sm:flex-row">
             <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder={EXAMPLE}
