@@ -85,9 +85,11 @@ def test_run_review_end_to_end(fake_android_repo):
     updates = []
     result = run_review(fake_android_repo, "HEAD~1", "HEAD", model, max_files=5, max_chars=12000,
                         progress=lambda d, t, f: updates.append((d, t, f)))
-    assert result["overall_risk"] == "high"
-    assert result["severity_counts"]["high"] == 1
+    assert result["overall_risk"] == "critical"                 # committed .env (rule SEC-002)
+    assert result["severity_counts"]["high"] == 1               # the one valid AI finding
     assert result["findings"][0]["id"] == "F001"
+    assert result["findings"][0]["rule_id"] == "SEC-002"        # critical rule finding sorts first
+    assert result["rule_findings"] >= 1 and result["ai_findings"] == 1
     assert len(model.prompts) == 1
     assert "API_KEY" not in model.prompts[0]                   # .env never reached the model
     assert updates[0] == (0, 1, LOGIN) and updates[-1] == (1, 1, None)
@@ -96,7 +98,8 @@ def test_run_review_end_to_end(fake_android_repo):
 def test_model_failure_is_reported_not_hidden(fake_android_repo):
     result = run_review(fake_android_repo, "HEAD~1", "HEAD", FakeModel(fail=True),
                         max_files=5, max_chars=12000)
-    assert result["findings"] == []
+    assert all(f["source"] == "rule" for f in result["findings"])   # rules still run
+    assert result["ai_findings"] == 0
     assert result["files_reviewed"][0]["error"] == "model timed out"
     assert any("not reviewed" in m for m in result["missing_context"])
 

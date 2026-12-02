@@ -7,10 +7,12 @@ from app.api.repositories import _data_dir, _repo_folder
 from app.core.config import get_settings
 from app.llm.base import LLMProvider
 from app.llm.ollama_provider import OllamaProvider
-from app.schemas.review import ReviewJob, ReviewRequest
+from app.llm.prompts.code_review import SEVERITIES
+from app.schemas.review import ReviewJob, ReviewRequest, RuleCheckResult
 from app.services.repositories import changes
 from app.services.review.jobs import JobNotFound, ReviewJobStore
 from app.services.review.reviewer import run_review
+from app.services.rules.mobile_rules import run_rules
 
 router = APIRouter(tags=["reviews"])
 jobs = ReviewJobStore()
@@ -61,3 +63,22 @@ def get_review(job_id: str) -> dict:
 def list_reviews(repo_id: str) -> List[dict]:
     _repo_folder(repo_id)
     return jobs.list_for_repo(_data_dir(), repo_id)
+
+
+@router.get("/repositories/{repo_id}/rules", response_model=RuleCheckResult)
+def check_rules(repo_id: str, base: str = "HEAD~1", head: str = "HEAD") -> dict:
+    """Instant mobile release checks (no AI): permissions, exported components, SDK levels,
+    versioning, dependency changes, hardcoded secrets, missing tests."""
+    folder = _repo_folder(repo_id)
+    try:
+        result = run_rules(folder, base, head)
+    except changes.InvalidReference as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    rank = {s: i for i, s in enumerate(SEVERITIES)}
+    result["findings"].sort(key=lambda f: (rank[f["severity"]], f["file_path"], f["line_start"]))
+    counts = {s: 0 for s in SEVERITIES}
+    for number, finding in enumerate(result["findings"], start=1):
+        finding["id"] = f"R{number:03d}"
+        counts[finding["severity"]] += 1
+    result["severity_counts"] = counts
+    return result

@@ -57,7 +57,7 @@ flowchart LR
 | GitHub import, mobile project detection (Android / iOS / Flutter / React Native) | Done |
 | Change analysis between commits (categories, sensitive-file flags) | Done |
 | AI code review: background jobs, schema-constrained output, validated findings | Done |
-| Mobile rules engine (manifest, Gradle, versioning, secrets) | In progress |
+| Mobile rules engine: permissions, exported components, cleartext, SDK levels, versioning, dependency changes, hardcoded secrets, missing tests | Done |
 | Pull-request mode | Planned |
 | Risk and user-impact estimate | Planned |
 | CI/CD failure analysis (GitHub Actions) | Planned |
@@ -106,6 +106,24 @@ pytest
 | GET | `/repositories/{id}/changes?base=HEAD~1&head=HEAD` | Changed files, line counts, categories, sensitive files |
 | POST | `/repositories/{id}/reviews` | Start a background AI review |
 | GET | `/reviews/{job_id}` | Review progress and validated findings |
+| GET | `/repositories/{id}/rules?base=HEAD~1&head=HEAD` | Instant mobile release checks (no AI) |
+
+## Mobile rules (instant, no AI)
+
+| Rule | Severity | Catches |
+|---|---|---|
+| MAN-001 | high | Sensitive permission added (location, camera, contacts, SMS…) |
+| MAN-004 / GRD-005 | critical / high | App made debuggable |
+| MAN-005 | high | Cleartext HTTP traffic enabled |
+| MAN-006 | medium | Component exported to other apps |
+| GRD-001 / GRD-002 | high / medium | minSdk raised (drops users), targetSdk / compileSdk changed |
+| GRD-006 | medium | Code shrinking turned off |
+| DEP-002 | low → medium | Dependency updated; downgrades, major upgrades and pre-releases rated higher |
+| SEC-001 / SEC-002 | critical | Hardcoded secret, or secret file committed (value never displayed) |
+| TST-001 | low | Code changed without test changes |
+
+On Google's [Now in Android](https://github.com/android/nowinandroid) app, the last 20 commits produced
+8 rule findings, all real dependency changes, including the Android Gradle Plugin 8 → 9 major upgrade.
 
 ## Example finding
 
@@ -139,6 +157,7 @@ backend/
     services/
       repositories/   import, detection, change analysis
       review/         diff context, redaction, validation, review jobs
+      rules/          deterministic mobile release checks
   tests/          unit + API tests (no internet or Ollama needed)
 ```
 

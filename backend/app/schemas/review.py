@@ -23,7 +23,8 @@ class Finding(BaseModel):
     recommendation: str
     confidence: str
     limitations: str
-    source: str
+    source: str                 # "rule" = confirmed check, "llm" = AI hypothesis
+    rule_id: Optional[str] = None
 
 
 class ReviewedFile(BaseModel):
@@ -52,6 +53,8 @@ class ReviewResult(BaseModel):
     files_reviewed: List[ReviewedFile]
     skipped_files: List[SkippedFile]
     findings: List[Finding]
+    rule_findings: int = 0
+    ai_findings: int = 0
     severity_counts: Dict[str, int]
     overall_risk: str
     missing_context: List[str]
@@ -76,3 +79,11 @@ class ReviewJob(BaseModel):
     progress: ReviewProgress
     error: Optional[str]
     result: Optional[ReviewResult]
+
+
+class RuleCheckResult(BaseModel):
+    base_commit: str
+    head_commit: str
+    files_scanned: List[str]
+    findings: List[Finding]
+    severity_counts: Dict[str, int]

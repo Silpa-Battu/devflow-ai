@@ -10,6 +10,7 @@ from app.llm.prompts.code_review import OUTPUT_SCHEMA, SEVERITIES, SYSTEM_PROMPT
 from app.services.repositories.changes import get_changes
 from app.services.review.diff_context import build_file_context
 from app.services.review.validator import validate_findings
+from app.services.rules.mobile_rules import run_rules
 
 # Review order: app code first, then the manifest, then build and CI files.
 REVIEW_PRIORITY = {"source": 0, "manifest": 1, "build": 2, "ci": 3}
@@ -80,6 +81,15 @@ def run_review(
     files_reviewed: List[dict] = []
     missing_context: List[str] = []
 
+    # 1) Instant, confirmed mobile rule checks (no AI).
+    try:
+        findings.extend(run_rules(repo, base, head)["findings"])
+    except Exception as exc:  # a rule bug must not block the AI review
+        missing_context.append(f"Mobile rule checks failed: {exc}")
+    rule_count = len(findings)
+
+    # 2) AI review of the most important changed files.
+
     for index, f in enumerate(to_review):
         if progress:
             progress(index, total, f["path"])
@@ -132,6 +142,8 @@ def run_review(
         "files_reviewed": files_reviewed,
         "skipped_files": skipped,
         "findings": findings,
+        "rule_findings": rule_count,
+        "ai_findings": len(findings) - rule_count,
         "severity_counts": counts,
         "overall_risk": overall_risk(counts),
         "missing_context": missing_context,

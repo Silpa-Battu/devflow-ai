@@ -41,8 +41,10 @@ def test_review_job_completes(setup):
     assert response.status_code == 202, response.text
     job = client.get(f"/reviews/{response.json()['id']}").json()
     assert job["status"] == "completed"
-    assert job["result"]["overall_risk"] == "high"
-    assert job["result"]["findings"][0]["title"] == "Email validation removed"
+    assert job["result"]["overall_risk"] == "critical"
+    titles = [f["title"] for f in job["result"]["findings"]]
+    assert "Email validation removed" in titles
+    assert "Secret file committed: .env" in titles
     assert len(client.get("/repositories/demo__fake-app/reviews").json()) == 1
 
 
@@ -73,3 +75,11 @@ def test_ollama_provider_parses_json():
 def test_ollama_provider_errors(content, status):
     with pytest.raises(LLMError):
         _ollama_answering(content, status).generate_json("s", "p", {})
+
+
+def test_rules_endpoint(setup):
+    response = client.get("/repositories/demo__fake-app/rules")
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["severity_counts"]["critical"] == 1
+    assert body["findings"][0]["id"] == "R001"
