@@ -104,6 +104,7 @@ def test_full_release_flow(monkeypatch, tmp_path, fake_android_repo):
     assert any("CI failed" in b for b in a["blockers"])
     assert a["decision"]["decision"] is None
     assert a["ci_status"] == "failed" and a["ci_summary"]
+    assert a["ci"]["runs"][0]["failed_jobs"][0]["failed_step"] == "Gradle build"
 
     bad = client.post(f"/assessments/{a['id']}/decision", json={"decision": "approve", "reviewer": "Shilpa"})
     assert bad.status_code == 400                         # override without justification
@@ -114,3 +115,10 @@ def test_full_release_flow(monkeypatch, tmp_path, fake_android_repo):
     report = client.get(f"/assessments/{a['id']}/report.md").text
     assert "BLOCKED" in report and "REJECT" in report and "Secret file committed" in report
     assert len(client.get("/repositories/demo__fake-app/assessments").json()) == 1
+
+    summary = client.get("/dashboard/summary").json()
+    assert summary["repositories"] == 1 and summary["assessments"] == 1
+    assert summary["by_status"]["blocked"] == 1 and summary["decisions"] == 1
+    assert summary["ci_results"]["failed"] == 1
+    assert summary["recent"][0]["decision"] == "reject"
+    assert a["duration_seconds"] is not None

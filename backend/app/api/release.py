@@ -1,4 +1,5 @@
 """Release recommendation and human approval, with an audit trail and a Markdown report."""
+import time
 from typing import List
 
 from fastapi import APIRouter, HTTPException
@@ -32,6 +33,7 @@ def _ci_summary(ci: dict) -> List[str]:
 def create_assessment(repo_id: str, request: AssessmentRequest) -> dict:
     """Combine rule checks, the AI review (optional), risk and CI into a release recommendation.
     The result is saved and waits for a human decision."""
+    started = time.monotonic()
     _repo_folder(repo_id)
     base, head = request.base, request.head
     if request.pr_number is not None:
@@ -66,6 +68,8 @@ def create_assessment(repo_id: str, request: AssessmentRequest) -> dict:
         "risk": risk_result,
         "ci_status": ci["status"] if ci else "not_requested",
         "ci_summary": _ci_summary(ci) if ci else [],
+        "ci": ci,
+        "duration_seconds": round(time.monotonic() - started, 1),
     }
     return store.save(_data_dir(), assessment)
 
@@ -99,3 +103,42 @@ def assessment_report(assessment_id: str) -> str:
 def list_assessments(repo_id: str) -> List[dict]:
     _repo_folder(repo_id)
     return store.list_for_repo(_data_dir(), repo_id)
+
+
+@router.get("/dashboard/summary")
+def dashboard_summary() -> dict:
+    """Real numbers for the dashboard, computed from saved repositories and assessments."""
+    from app.services.repositories import importer
+
+    items = store.list_all(_data_dir())
+    by_status = {s: 0 for s in ("ready", "ready_with_warnings", "blocked", "insufficient_evidence")}
+    by_risk = {r: 0 for r in ("low", "medium", "high", "critical")}
+    findings = {s: 0 for s in SEVERITIES}
+    ci = {"passed": 0, "failed": 0, "other": 0}
+    durations = []
+    for a in items:
+        by_status[a["status"]] = by_status.get(a["status"], 0) + 1
+        by_risk[a["risk"]["level"]] = by_risk.get(a["risk"]["level"], 0) + 1
+        for f in a["findings"]:
+            findings[f["severity"]] = findings.get(f["severity"], 0) + 1
+        key = a.get("ci_status") if a.get("ci_status") in ("passed", "failed") else "other"
+        ci[key] += 1
+        if a.get("duration_seconds") is not None:
+            durations.append(a["duration_seconds"])
+    decided = [a for a in items if a["decision"]["decision"]]
+    return {
+        "repositories": len(importer.list_repositories(_data_dir())),
+        "assessments": len(items),
+        "decisions": len(decided),
+        "by_status": by_status,
+        "by_risk": by_risk,
+        "findings_by_severity": findings,
+        "ci_results": ci,
+        "average_analysis_seconds": round(sum(durations) / len(durations), 1) if durations else None,
+        "recent": [{
+            "id": a["id"], "repo_id": a["repo_id"], "pr_number": a.get("pr_number"),
+            "status": a["status"], "risk": a["risk"]["level"], "ci_status": a.get("ci_status"),
+            "decision": a["decision"]["decision"], "reviewer": a["decision"]["reviewer"],
+            "created_at": a["created_at"],
+        } for a in items[:8]],
+    }

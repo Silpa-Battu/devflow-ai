@@ -53,5 +53,7 @@ class ReleaseAssessment(BaseModel):
     risk: RiskAssessment
     ci_status: str
     ci_summary: List[str]
+    ci: Optional[Dict[str, Any]] = None     # full CI report (failed steps, log evidence, optimizations)
+    duration_seconds: Optional[float] = None
     policy: Dict[str, Any]
     decision: Decision

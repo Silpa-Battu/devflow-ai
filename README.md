@@ -62,7 +62,7 @@ flowchart LR
 | Risk and user-impact estimate: explained score, affected user groups, rollout plan | Done |
 | CI/CD analysis: GitHub Actions failures with exact log evidence, root-cause hypotheses, flaky/slow-step detection, workflow optimizations, pasted-log analysis | Done |
 | Release recommendation (Ready / Ready with warnings / Blocked / Insufficient evidence) + human approval audit trail + Markdown report | Done |
-| Developer dashboard (Next.js) | Planned |
+| Developer dashboard (Next.js): PR analysis, release pipeline, risk, CI evidence, findings, AI review, approve/reject, history | Done |
 | Evaluation dataset and measured results | Planned |
 
 No accuracy numbers are claimed until they are measured against a documented evaluation set.
@@ -70,7 +70,7 @@ No accuracy numbers are claimed until they are measured against a documented eva
 ## Tech stack
 
 **Backend:** Python, FastAPI, Pydantic · **AI:** Ollama, Qwen3 (provider interface, swappable) ·
-**Analysis:** Git, diff parsing, rule engine · **Frontend:** Next.js, TypeScript, Tailwind (planned) ·
+**Analysis:** Git, diff parsing, rule engine · **Frontend:** Next.js, React, TypeScript, Tailwind CSS ·
 **Testing:** Pytest, GitHub Actions · **Storage:** files / SQLite now, PostgreSQL later
 
 ## Run it locally (Windows)
@@ -87,6 +87,17 @@ uvicorn app.main:app --reload
 ```
 
 Open http://127.0.0.1:8000/docs for the interactive API.
+
+Optional: add a read-only GitHub token to `backend/.env` (`GITHUB_TOKEN=...`) for CI log analysis.
+
+Run the dashboard (second terminal, Node.js 20+):
+```
+cd frontend
+npm install
+npm run dev
+```
+Open http://localhost:3000 and paste a pull request link, e.g.
+`https://github.com/android/nowinandroid/pull/2142`.
 
 Run the tests:
 ```
@@ -180,6 +191,7 @@ recommendation requires a written justification, which is flagged in the audit t
 ## Project structure
 
 ```
+frontend/         Next.js dashboard (app/, components/, lib/api.ts)
 backend/
   app/
     api/          HTTP routes

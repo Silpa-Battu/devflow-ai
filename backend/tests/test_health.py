@@ -19,3 +19,10 @@ def test_health_when_ollama_is_down(monkeypatch):
     body = client.get("/health").json()
     assert body["ollama"] == "unreachable"
     assert body["model_installed"] is False
+
+
+def test_dashboard_origin_is_allowed_others_are_not():
+    ok = client.get("/health", headers={"Origin": "http://localhost:3000"})
+    assert ok.headers.get("access-control-allow-origin") == "http://localhost:3000"
+    other = client.get("/health", headers={"Origin": "https://evil.example.com"})
+    assert "access-control-allow-origin" not in other.headers

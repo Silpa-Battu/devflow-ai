@@ -81,13 +81,15 @@ def record_decision(data_dir: Path, assessment_id: str, decision: str, reviewer:
     return item
 
 
-def list_for_repo(data_dir: Path, repo_id: str) -> List[dict]:
+def list_all(data_dir: Path) -> List[dict]:
     items = []
     for path in _folder(data_dir).glob("*.json"):
         try:
-            item = json.loads(path.read_text(encoding="utf-8"))
+            items.append(json.loads(path.read_text(encoding="utf-8")))
         except ValueError:
             continue
-        if item.get("repo_id") == repo_id:
-            items.append(item)
     return sorted(items, key=lambda i: i["created_at"], reverse=True)
+
+
+def list_for_repo(data_dir: Path, repo_id: str) -> List[dict]:
+    return [i for i in list_all(data_dir) if i.get("repo_id") == repo_id]

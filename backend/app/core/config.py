@@ -19,6 +19,9 @@ class Settings(BaseSettings):
     # AI code review
     review_max_files: int = 5                   # files reviewed per run (biggest changes first)
 
+    # Dashboard (browser) origins allowed to call this API
+    cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
+
     # Repository import
     data_dir: str = "data"                      # downloaded repos live in backend/data/repos
     github_api_base: str = "https://api.github.com"
