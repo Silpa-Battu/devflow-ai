@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     # Repository import
     data_dir: str = "data"                      # downloaded repos live in backend/data/repos
     github_api_base: str = "https://api.github.com"
+    github_token: str = ""                      # optional, read-only; raises API limits, needed for CI logs
     clone_depth: int = 50                       # how many recent commits to download
     clone_timeout_seconds: int = 120
     max_repo_size_mb: int = 1000                # size reported by GitHub (full history)

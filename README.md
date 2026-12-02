@@ -58,7 +58,7 @@ flowchart LR
 | Change analysis between commits (categories, sensitive-file flags) | Done |
 | AI code review: background jobs, schema-constrained output, validated findings | Done |
 | Mobile rules engine: permissions, exported components, cleartext, SDK levels, versioning, dependency changes, hardcoded secrets, missing tests | Done |
-| Pull-request mode | Planned |
+| Pull-request mode: analyse a PR by link (merge base → head, like GitHub's Files tab) | Done |
 | Risk and user-impact estimate | Planned |
 | CI/CD failure analysis (GitHub Actions) | Planned |
 | Release recommendation + approval audit log | Planned |
@@ -107,6 +107,9 @@ pytest
 | POST | `/repositories/{id}/reviews` | Start a background AI review |
 | GET | `/reviews/{job_id}` | Review progress and validated findings |
 | GET | `/repositories/{id}/rules?base=HEAD~1&head=HEAD` | Instant mobile release checks (no AI) |
+| POST | `/pulls/import` | Import a pull request by link; returns exactly the files it changes |
+| GET | `/repositories/{id}/pulls/{n}/rules` | Mobile rule checks on a PR |
+| POST | `/repositories/{id}/pulls/{n}/reviews` | Rules + AI review of a PR (background job) |
 
 ## Mobile rules (instant, no AI)
 
