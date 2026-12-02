@@ -12,7 +12,12 @@ class Settings(BaseSettings):
     ollama_model: str = "qwen3:8b"
     llm_timeout_seconds: int = 300
     llm_temperature: float = 0.1
-    llm_max_context_chars: int = 12000
+    llm_max_context_chars: int = 12000          # max diff characters sent per file
+    llm_num_ctx: int = 8192                     # model context window (tokens)
+    llm_max_output_tokens: int = 800            # cap on answer length (keeps CPU runs bounded)
+
+    # AI code review
+    review_max_files: int = 5                   # files reviewed per run (biggest changes first)
 
     # Repository import
     data_dir: str = "data"                      # downloaded repos live in backend/data/repos

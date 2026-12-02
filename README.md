@@ -1,38 +1,156 @@
 # DevFlow AI
 
-LLM-assisted code review, CI/CD pipeline optimization and release risk analysis for mobile application development.
+[![Backend tests](https://github.com/Silpa-Battu/devflow-ai/actions/workflows/tests.yml/badge.svg)](https://github.com/Silpa-Battu/devflow-ai/actions/workflows/tests.yml)
+![Python](https://img.shields.io/badge/python-3.12%2B-blue)
+![FastAPI](https://img.shields.io/badge/FastAPI-backend-009688)
+![Ollama](https://img.shields.io/badge/LLM-Ollama%20%2B%20Qwen3-black)
+![License](https://img.shields.io/badge/license-MIT-green)
 
-DevFlow AI recommends. The developer makes the final release decision.
+**LLM-assisted code review, CI/CD pipeline optimization and release risk analysis for mobile apps.**
+
+DevFlow AI looks at what changed in a mobile app repository, reviews the changes with a local LLM,
+explains every finding with real code evidence, and recommends whether a release is ready.
+**It recommends. The developer decides.** It never approves or ships a release by itself.
+
+---
+
+## Why
+
+Before every mobile release, developers piece together answers by hand: *What changed? Did it
+break anything? Why did the pipeline fail? Is it safe to ship?* Code review tools, CI dashboards
+and crash tools each answer part of this, separately. DevFlow AI connects code changes, pipeline
+evidence and release risk into **one explained, auditable decision**, built for Android and iOS
+release workflows.
+
+## How it works
+
+```mermaid
+flowchart LR
+    A[GitHub repo / PR] --> B[Repository intelligence<br/>platform, languages, build files]
+    B --> C[Change analysis<br/>files, lines, categories]
+    C --> D[AI code review<br/>Ollama + Qwen3, local]
+    C --> E[Mobile rules<br/>manifest, Gradle, versions]
+    D --> F[Validation<br/>real files, lines, evidence]
+    E --> G[Risk + impact estimate]
+    F --> G
+    H[CI/CD logs] --> G
+    G --> I[Release recommendation]
+    I --> J{Developer approval}
+```
+
+## Design principles
+
+| Principle | What it means in the code |
+|---|---|
+| **Never trust the model with facts** | DevFlow sets the file path, rejects findings that cite lines outside the diff, and copies evidence from the real diff, not from model output. |
+| **Explain, don't just score** | Every finding has evidence, impact, a recommendation, confidence and limitations. |
+| **Confirmed vs. hypothesis** | Rule-based findings are facts; LLM findings are labelled as AI hypotheses. |
+| **Local and private by default** | Runs on Ollama. Secrets are redacted and secret files are never sent to the model. Repository code is never executed. |
+| **Human in the loop** | The final release decision is always the developer's, and it is recorded. |
+| **Built for real hardware** | Reviews run as background jobs and send only changed lines, so the model is usable even on a CPU-only laptop. |
 
 ## Status
-- [x] Step 1: Backend skeleton + Ollama health check
-- [x] Step 2: GitHub repository import, mobile project detection, changed-file analysis
 
-## Run the backend (Windows)
+| Module | Status |
+|---|---|
+| Backend foundation, Ollama health check | Done |
+| GitHub import, mobile project detection (Android / iOS / Flutter / React Native) | Done |
+| Change analysis between commits (categories, sensitive-file flags) | Done |
+| AI code review: background jobs, schema-constrained output, validated findings | Done |
+| Mobile rules engine (manifest, Gradle, versioning, secrets) | In progress |
+| Pull-request mode | Planned |
+| Risk and user-impact estimate | Planned |
+| CI/CD failure analysis (GitHub Actions) | Planned |
+| Release recommendation + approval audit log | Planned |
+| Developer dashboard (Next.js) | Planned |
+| Evaluation dataset and measured results | Planned |
+
+No accuracy numbers are claimed until they are measured against a documented evaluation set.
+
+## Tech stack
+
+**Backend:** Python, FastAPI, Pydantic · **AI:** Ollama, Qwen3 (provider interface, swappable) ·
+**Analysis:** Git, diff parsing, rule engine · **Frontend:** Next.js, TypeScript, Tailwind (planned) ·
+**Testing:** Pytest, GitHub Actions · **Storage:** files / SQLite now, PostgreSQL later
+
+## Run it locally (Windows)
+
+Requirements: Python 3.12+, Git, [Ollama](https://ollama.com) with a model pulled (`ollama pull qwen3:8b`).
+
 ```
-cd C:\DevFlowAI-Clean\backend
+cd backend
 py -m venv .venv
 .venv\Scripts\activate
 pip install -r requirements.txt
 copy ..\.env.example .env
 uvicorn app.main:app --reload
 ```
-Open http://127.0.0.1:8000/health
 
-## Run tests
+Open http://127.0.0.1:8000/docs for the interactive API.
+
+Run the tests:
 ```
-cd C:\DevFlowAI-Clean\backend
+cd backend
 .venv\Scripts\activate
 pytest
 ```
 
-## API (Step 2)
+## API
+
 | Method | Path | What it does |
 |---|---|---|
-| POST | `/repositories/import` | Download a public GitHub repo (recent history only) and detect platform, languages, build files, CI workflows |
-| GET | `/repositories` | List imported repos |
-| GET | `/repositories/{id}` | Repo details + detection |
+| GET | `/health` | Backend, Ollama and model status |
+| POST | `/repositories/import` | Import a public GitHub repo (size-checked, shallow clone, never executed) |
+| GET | `/repositories/{id}` | Platforms, languages, build files, CI workflows, test files |
 | GET | `/repositories/{id}/commits` | Recent commits |
 | GET | `/repositories/{id}/changes?base=HEAD~1&head=HEAD` | Changed files, line counts, categories, sensitive files |
+| POST | `/repositories/{id}/reviews` | Start a background AI review |
+| GET | `/reviews/{job_id}` | Review progress and validated findings |
 
-Safety: only `https://github.com/owner/repo` URLs; size checked before download; shallow clone with a time limit; repository code is never executed; secret files (`.env`, keystores, `google-services.json`) are flagged and will never be sent to the AI model.
+## Example finding
+
+```json
+{
+  "id": "F001",
+  "category": "validation",
+  "severity": "high",
+  "title": "Email validation removed",
+  "file_path": "app/src/main/java/com/demo/Login.kt",
+  "line_start": 2,
+  "line_end": 2,
+  "evidence": "-     require(email.isNotBlank())\n      println(email)",
+  "recommendation": "Restore the blank-email check and add a unit test.",
+  "confidence": "high",
+  "limitations": "Callers of login() were not checked.",
+  "source": "llm"
+}
+```
+*(From the project's test suite.)*
+
+## Project structure
+
+```
+backend/
+  app/
+    api/          HTTP routes
+    core/         settings
+    llm/          provider interface, Ollama provider, prompts
+    schemas/      request/response models
+    services/
+      repositories/   import, detection, change analysis
+      review/         diff context, redaction, validation, review jobs
+  tests/          unit + API tests (no internet or Ollama needed)
+```
+
+## Research background
+
+Built on ideas from *Automating Code Review Activities by Large-Scale Pre-training*
+(Li et al., ESEC/FSE 2022), just-in-time defect prediction (Kamei et al., IEEE TSE 2013) and
+explainable JIT defect models (Pornprasit et al., ASE 2021). DevFlow AI extends code review
+with CI/CD evidence and release-level decisions for mobile apps.
+
+## Author
+
+**Shilpa Battu** · [GitHub](https://github.com/Silpa-Battu)
+
+Licensed under the [MIT License](LICENSE).
