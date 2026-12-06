@@ -37,3 +37,4 @@ Notes:
   (`devflow check --ai`), not in the GitHub Action.
 - Pull requests from forks get a read-only token, so the comment step is skipped with a warning;
   the job summary still contains the report.
+DevFlow AI test 
