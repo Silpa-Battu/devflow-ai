@@ -122,3 +122,10 @@ def test_full_release_flow(monkeypatch, tmp_path, fake_android_repo):
     assert summary["ci_results"]["failed"] == 1
     assert summary["recent"][0]["decision"] == "reject"
     assert a["duration_seconds"] is not None
+
+
+def test_ai_review_can_be_skipped_without_warning():
+    result = decide([], LOW_RISK, None, False,
+                    policy={"evaluate_ci": False, "warn_without_ai_review": False})
+    assert result["status"] == "ready"
+    assert {c["check"]: c["result"] for c in result["checks"]}["AI code review"] == "skipped"

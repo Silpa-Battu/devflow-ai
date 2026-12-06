@@ -2,9 +2,10 @@
 from pathlib import Path
 from typing import List
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.core.config import get_settings
+from app.core.rate_limit import rate_limited
 from app.schemas.repository import (
     ChangeSet, Commit, ImportRequest, RepositoryInfo, RepositorySummary,
 )
@@ -38,7 +39,7 @@ def _build_info(metadata: dict, already_imported: bool) -> RepositoryInfo:
     )
 
 
-@router.post("/import", response_model=RepositoryInfo)
+@router.post("/import", response_model=RepositoryInfo, dependencies=[Depends(rate_limited)])
 def import_repository(request: ImportRequest) -> RepositoryInfo:
     """Download a public GitHub repo (recent history only) and detect what kind of project it is."""
     settings = get_settings()

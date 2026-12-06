@@ -101,7 +101,8 @@ def run_check(repo: Path, base: Optional[str], head: str, ai: bool, max_files: i
 
     risk = analyze_risk(changeset, findings, ai_review_included=ai)
     decision = decide(findings, risk, None, review_included=ai,
-                      policy={"evaluate_ci": False, "require_ci_results": False})
+                      policy={"evaluate_ci": False, "require_ci_results": False,
+                              "warn_without_ai_review": False})
     return {
         "tool": "DevFlow AI",
         "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -137,6 +138,54 @@ def _user_path(p: Path) -> Path:
     return p if p.is_absolute() else Path(os.environ.get("DEVFLOW_CWD", ".")) / p
 
 
+def run_explain(args) -> int:
+    from app.services.assistant.explainer import explain, gather_facts
+
+    text = ""
+    if args.log:
+        text = _user_path(args.log).read_text(encoding="utf-8", errors="replace")
+    elif not sys.stdin.isatty() and not args.question:
+        text = sys.stdin.read()                       # e.g.  gradlew build 2>&1 | devflow explain
+    question = " ".join(args.question)
+    repo = _user_path(Path(args.repo))
+    facts = gather_facts(text, question, repo if (repo / ".git").exists() else None)
+
+    provider = None
+    if not args.no_ai:
+        from app.core.config import get_settings
+        from app.llm.ollama_provider import OllamaProvider
+        s = get_settings()
+        provider = OllamaProvider(s.ollama_base_url, s.ollama_model, s.llm_timeout_seconds,
+                                  s.llm_temperature, s.llm_num_ctx, s.llm_max_output_tokens)
+        _say(f"Asking {provider.name} (this can take a few minutes on a CPU)...")
+    result = explain(facts, provider)
+
+    out = ["", "FACTS (verified by DevFlow)"]
+    if facts["log"]:
+        out.append(f"  {facts['log']['summary']}")
+        out += [f"  log line {e['line_number']}: {e['line']}" for e in facts["log"]["errors"][:5]]
+    for c in facts["code"]:
+        out += [f"  {c['path']}:{c['line']}", c["code"]]
+    if not facts["has_facts"]:
+        out.append("  none found; the explanation below is general advice.")
+    label = "AI EXPLANATION (hypotheses: check against the facts)" if result["source"] == "ai" else "EXPLANATION"
+    out += ["", label, f"  {result['summary']}", f"  {result['what_happened']}"]
+    if result.get("ai_error"):
+        out.append(f"  (AI unavailable: {result['ai_error']})")
+    for c in result["root_causes"]:
+        mark = "" if c["grounded"] else "  [not backed by a fact]"
+        out.append(f"  - cause ({c['confidence']}): {c['cause']}  <- {c['based_on']}{mark}")
+    for i, s_ in enumerate(result["fix_steps"], start=1):
+        out.append(f"  {i}. {s_['step']}" + (f": {s_['detail']}" if s_["detail"] else ""))
+        if s_.get("code"):
+            out += ["       " + line for line in s_["code"].splitlines()]
+    for key, title in (("verify", "Verify"), ("prevent", "Prevent"), ("missing_information", "Missing")):
+        if result.get(key):
+            out.append(f"  {title}: {result[key]}")
+    print("\n".join(out))
+    return 0
+
+
 def should_fail(status: str, fail_on: str) -> bool:
     if fail_on == "never":
         return False
@@ -159,7 +208,15 @@ def main(argv: Optional[List[str]] = None) -> int:
     check.add_argument("--output", type=Path, help="write the report to this file")
     check.add_argument("--json", dest="json_path", type=Path, help="also write the JSON report here")
     check.add_argument("--fail-on", choices=["blocked", "warnings", "never"], default="blocked")
+    explain_p = sub.add_parser("explain", help="explain an error and how to fix it")
+    explain_p.add_argument("question", nargs="*", help="what you want to know (optional)")
+    explain_p.add_argument("--log", type=Path, help="file with the error output or CI log")
+    explain_p.add_argument("--repo", default=".", help="repository to read code from (default: current folder)")
+    explain_p.add_argument("--no-ai", action="store_true", help="only DevFlow's instant explanation")
     args = parser.parse_args(argv)
+
+    if args.command == "explain":
+        return run_explain(args)
 
     try:
         _check_ref(args.head)

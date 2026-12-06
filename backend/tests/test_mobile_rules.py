@@ -49,3 +49,24 @@ def test_major_upgrade_is_medium(risky_android_repo):
     found = _by_rule(run_rules(risky_android_repo))
     kotlin = [f for f in found["DEP-002"] if f["title"].startswith("kotlin")][0]
     assert kotlin["severity"] == "low"            # 2.0.0 -> 2.1.0 is a minor update
+
+
+def test_ios_rules(tmp_path):
+    import subprocess
+    repo = tmp_path / "ios-app"
+    repo.mkdir()
+    git = lambda *a: subprocess.run(["git", "-c", "user.name=T", "-c", "user.email=t@e.com", *a],
+                                    cwd=repo, check=True, capture_output=True)
+    plist = repo / "Demo/Info.plist"
+    plist.parent.mkdir(parents=True)
+    plist.write_text("<plist>\n<dict>\n    <key>NSContactsUsageDescription</key>\n    <string>Invite friends.</string>\n"
+                     "</dict>\n</plist>\n")
+    git("init", "-q"); git("add", "."); git("commit", "-q", "-m", "a")
+    plist.write_text("<plist>\n<dict>\n    <key>NSCameraUsageDescription</key>\n    <string>Scan cards.</string>\n"
+                     "    <key>NSAppTransportSecurity</key>\n    <dict>\n        <key>NSAllowsArbitraryLoads</key>\n"
+                     "        <true/>\n    </dict>\n</dict>\n</plist>\n")
+    git("commit", "-q", "-am", "b")
+    found = _by_rule(run_rules(repo))
+    assert found["IOS-001"][0]["title"] == "iOS permission added: Camera"
+    assert found["IOS-002"][0]["title"] == "iOS permission description removed: Contacts"
+    assert found["IOS-003"][0]["severity"] == "high"

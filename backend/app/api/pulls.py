@@ -2,11 +2,12 @@
 `base` / `head` for /changes, /rules and /reviews."""
 from typing import Optional
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 
 from app.api.repositories import _data_dir, _repo_folder
 from app.api.reviews import check_rules, start_review
 from app.core.config import get_settings
+from app.core.rate_limit import rate_limited
 from app.schemas.pull import PullImportRequest, PullImportResult, PullRequestInfo
 from app.schemas.review import ReviewJob, ReviewRequest, RuleCheckResult
 from app.services.github.client import GitHubClient, GitHubError
@@ -21,7 +22,7 @@ def get_github_client() -> GitHubClient:
     return GitHubClient(s.github_api_base, s.github_token)
 
 
-@router.post("/pulls/import", response_model=PullImportResult)
+@router.post("/pulls/import", response_model=PullImportResult, dependencies=[Depends(rate_limited)])
 def import_pull_request(request: PullImportRequest) -> dict:
     """Paste a PR link. DevFlow imports the repo if needed, downloads the PR's commits and
     returns exactly the files the PR changes."""

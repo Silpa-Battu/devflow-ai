@@ -89,7 +89,9 @@ function minutes(s: number | null) {
   return s == null ? "" : `${Math.round(s / 60)} min`;
 }
 
-export function CiPanel({ ci, status }: { ci: CIReport | null; status: string }) {
+export function CiPanel({ ci, status, onExplain }: {
+  ci: CIReport | null; status: string; onExplain?: (errorText: string, question: string) => void;
+}) {
   if (!ci) return <Card title="CI/CD pipeline"><p className="text-sm text-slate-400">Not requested.</p></Card>;
   return (
     <Card title="CI/CD pipeline" subtitle="GitHub Actions runs for the head commit"
@@ -105,9 +107,21 @@ export function CiPanel({ ci, status }: { ci: CIReport | null; status: string })
             </div>
             {run.failed_jobs.map((job) => (
               <div key={job.url} className="mt-3 rounded-md bg-black/30 p-3 text-sm">
-                <p className="text-slate-200">
-                  Job <b>{job.name}</b> failed at step <b>{job.failed_step ?? "unknown"}</b>
-                </p>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-slate-200">
+                    Job <b>{job.name}</b> failed at step <b>{job.failed_step ?? "unknown"}</b>
+                  </p>
+                  {onExplain && job.analysis && (
+                    <button onClick={() => onExplain(
+                      [...(job.analysis?.failed_tasks ?? []).map((t) => `> Task ${t} FAILED`),
+                       ...(job.analysis?.failed_tests ?? []).map((t) => `${t} FAILED`),
+                       ...(job.analysis?.errors ?? []).map((e) => e.line)].join("\n"),
+                      `Why did the CI job "${job.name}" fail at step "${job.failed_step ?? ""}" and how do I fix it?`)}
+                      className="rounded-md border border-violet-500/60 px-2.5 py-1 text-xs text-violet-200 hover:bg-violet-500/10">
+                      Explain this failure
+                    </button>
+                  )}
+                </div>
                 {job.analysis ? (
                   <>
                     {job.analysis.errors.slice(0, 2).map((e) => (
@@ -154,7 +168,7 @@ export function CiPanel({ ci, status }: { ci: CIReport | null; status: string })
   );
 }
 
-export function FindingsPanel({ findings }: { findings: Finding[] }) {
+export function FindingsPanel({ findings, onExplain }: { findings: Finding[]; onExplain?: (f: Finding) => void }) {
   const [open, setOpen] = useState<string | null>(null);
   return (
     <Card id="findings" title={`Findings (${findings.length})`}
@@ -179,6 +193,12 @@ export function FindingsPanel({ findings }: { findings: Finding[] }) {
                 <p className="text-xs text-slate-500">
                   {f.file_path}:{f.line_start} · confidence {f.confidence} · {f.limitations}
                 </p>
+                {onExplain && (
+                  <button onClick={() => onExplain(f)}
+                    className="rounded-md border border-violet-500/60 px-2.5 py-1 text-xs text-violet-200 hover:bg-violet-500/10">
+                    Explain this and how to fix it
+                  </button>
+                )}
               </div>
             )}
           </li>

@@ -9,6 +9,7 @@ const NAV = [
   ["search", "Code Review", "#findings"],
   ["play", "Pipeline Insights", "#pipeline"],
   ["rocket", "Release Advisor", "#release"],
+  ["shield", "AI Assistant", "#assistant"],
 ];
 
 export function Sidebar({ health, offline }: { health: Health | null; offline: boolean }) {
@@ -36,7 +37,8 @@ export function Sidebar({ health, offline }: { health: Health | null; offline: b
           {offline ? "Backend offline" : "System online"}
         </p>
         <p className="mt-1 text-xs text-slate-500">
-          {offline ? "Start uvicorn on port 8000" : aiReady ? `Ollama · ${health?.model}` : "Ollama · model unavailable"}
+          {offline ? "Server offline or waking up" : health?.ai_enabled === false ? "AI runs locally (devflow --ai)"
+            : aiReady ? `Ollama · ${health?.model}` : "Ollama · model unavailable"}
         </p>
       </div>
     </aside>
@@ -53,7 +55,7 @@ export function MobileBar({ health, offline }: { health: Health | null; offline:
       </div>
       <p className="flex items-center gap-2 text-xs text-slate-400">
         <span className={`h-2 w-2 rounded-full ${offline ? "bg-red-500" : "bg-emerald-400"}`} />
-        {offline ? "Backend offline" : aiReady ? `Online · ${health?.model}` : "Online · AI unavailable"}
+        {offline ? "Backend offline" : health?.ai_enabled === false ? "Online · AI runs locally" : aiReady ? `Online · ${health?.model}` : "Online · AI unavailable"}
       </p>
     </div>
   );

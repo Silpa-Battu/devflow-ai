@@ -1,10 +1,11 @@
 """AI code review routes. Reviews run in the background; poll the job until it's done."""
 from typing import List
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 
 from app.api.repositories import _data_dir, _repo_folder
 from app.core.config import get_settings
+from app.core.rate_limit import rate_limited
 from app.llm.base import LLMProvider
 from app.llm.ollama_provider import OllamaProvider
 from app.llm.prompts.code_review import SEVERITIES
@@ -30,9 +31,13 @@ def get_provider() -> LLMProvider:
     )
 
 
-@router.post("/repositories/{repo_id}/reviews", response_model=ReviewJob, status_code=202)
+@router.post("/repositories/{repo_id}/reviews", response_model=ReviewJob, status_code=202,
+             dependencies=[Depends(rate_limited)])
 def start_review(repo_id: str, request: ReviewRequest) -> dict:
     """Start an AI review of the files changed between `base` and `head`. Returns a job to poll."""
+    if not get_settings().ai_enabled:
+        raise HTTPException(status_code=503, detail="The AI review is not available on this server. "
+                            "Run DevFlow AI locally with Ollama: devflow check --ai")
     folder = _repo_folder(repo_id)
     try:
         changes.get_changes(folder, request.base, request.head)   # fail fast on bad refs

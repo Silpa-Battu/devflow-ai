@@ -8,6 +8,8 @@
 
 **LLM-assisted code review, CI/CD pipeline optimization and release risk analysis for mobile apps.**
 
+**Live demo:** _coming soon_ · **Use on your repo:** [GitHub Action](docs/github-action.md) · **Deploy your own:** [guide](docs/deploy.md)
+
 DevFlow AI looks at what changed in a mobile app repository, reviews the changes with a local LLM,
 explains every finding with real code evidence, and recommends whether a release is ready.
 **It recommends. The developer decides.** It never approves or ships a release by itself.
@@ -52,7 +54,21 @@ C:\DevFlowAI-Clean\devflow.bat check --ci-log build.log --format markdown --outp
 Exit code 1 when the result is blocked (`--fail-on blocked|warnings|never`), so it works in any CI
 system or as a Git pre-push hook.
 
-**3. Dashboard and API.** Paste a PR link, run the AI review, see CI failures with log evidence, and
+**3. When you're stuck (Explainable AI assistant).** Paste an error, stack trace or CI log, or ask a
+question, in the dashboard or on the command line:
+
+```
+gradlew assembleDebug 2>&1 | C:\DevFlowAI-Clean\devflow.bat explain
+C:\DevFlowAI-Clean\devflow.bat explain --log build.log "why does this only fail in CI?"
+```
+
+DevFlow first shows **verified facts**: the exact failing log lines, and the real code at the file and line
+the error points to (found in your repository, secrets redacted). Then the local AI explains what happened,
+the likely causes, and step-by-step fixes, how to verify the fix and how to prevent it. Every cause must cite
+a fact; causes that don't are labelled *not backed by a fact*. If the AI is slow or offline, DevFlow's instant
+explanation is shown instead. Findings and CI failures in the dashboard have an **Explain** button.
+
+**4. Dashboard and API.** Paste a PR link, run the AI review, see CI failures with log evidence, and
 record the human approve/reject decision with an audit trail (see *Run it locally* below).
 
 ## Why
@@ -97,18 +113,33 @@ flowchart LR
 | Backend foundation, Ollama health check | Done |
 | GitHub import, mobile project detection (Android / iOS / Flutter / React Native) | Done |
 | Change analysis between commits (categories, sensitive-file flags) | Done |
-| AI code review: background jobs, schema-constrained output, validated findings | Done |
-| Mobile rules engine: permissions, exported components, cleartext, SDK levels, versioning, dependency changes, hardcoded secrets, missing tests | Done |
+| AI code review: background jobs, schema-constrained output, validated findings (verified with Qwen3 8B on a real PR) | Done |
+| Mobile rules engine: Android (permissions, exported components, cleartext, SDK levels, versions, dependencies) and iOS (privacy permissions, App Transport Security, deployment target, entitlements, CocoaPods), secrets, missing tests | Done |
 | Pull-request mode: analyse a PR by link (merge base → head, like GitHub's Files tab) | Done |
 | `devflow` command line (local repos, CI systems, pre-push) | Done |
+| Explainable AI assistant: explain errors, CI failures and findings with facts + step-by-step fixes | Done |
 | GitHub Action: automatic PR comment + blocking check | Done |
 | Risk and user-impact estimate: explained score, affected user groups, rollout plan | Done |
 | CI/CD analysis: GitHub Actions failures with exact log evidence, root-cause hypotheses, flaky/slow-step detection, workflow optimizations, pasted-log analysis | Done |
 | Release recommendation (Ready / Ready with warnings / Blocked / Insufficient evidence) + human approval audit trail + Markdown report | Done |
 | Developer dashboard (Next.js): PR analysis, release pipeline, risk, CI evidence, findings, AI review, approve/reject, history | Done |
-| Evaluation dataset and measured results | Planned |
+| Production deployment: Docker, Render blueprint, Vercel, rate limits, decision token | Ready to deploy |
+| Evaluation dataset and measured results (rules, CI logs) | Done |
 
-No accuracy numbers are claimed until they are measured against a documented evaluation set.
+## Measured results
+
+From the documented evaluation set ([full results](docs/evaluation.md), reproducible with
+`python -m evaluation.run_eval`):
+
+| Component | Dataset | Result |
+|---|---|---|
+| Mobile rules engine | 41 Android and iOS code changes (29 risky, 12 clean-but-tricky) | 41/41 correct · 100% precision · 100% recall · 0 false alarms on clean changes |
+| CI log analysis | 18 labelled CI logs (Gradle, Kotlin, Swift, npm, GitHub Actions) | 18/18 correct failure category |
+
+The first run found 2 false alarms (a placeholder API key, a commented-out permission); both rules were
+fixed. The cases were written by the author, so they show the rules work on known patterns rather than
+measuring real-world recall. The AI review is spot-checked on a real PR (1 useful, 1 vague, 1 wrong finding
+out of 3), which is why AI findings are labelled hypotheses and never block a release on their own.
 
 ## Tech stack
 
@@ -171,8 +202,16 @@ pytest
 | POST | `/repositories/{id}/assessments` | Release recommendation from rules, AI review, risk and CI (`pr_number`, `review_id` optional) |
 | POST | `/assessments/{id}/decision` | Human approve / reject (recorded once; overriding a block needs a written reason) |
 | GET | `/assessments/{id}/report.md` | Markdown release report for a PR, ticket or release notes |
+| POST | `/assistant/explain` | Explainable AI assistant: verified facts + instant explanation now, AI explanation job |
+| GET | `/assistant/jobs/{id}` | The AI explanation (grounding-checked) |
 
 ## Mobile rules (instant, no AI)
+
+**iOS:** IOS-001 permission added (camera, location, tracking…) · IOS-002 permission description removed
+(the app crashes if the feature is still used) · IOS-003 App Transport Security disabled · IOS-004 deployment
+target raised · IOS-005 version/build changes · IOS-006 new entitlement · CocoaPods dependency changes.
+
+**Android:**
 
 | Rule | Severity | Catches |
 |---|---|---|
@@ -248,8 +287,14 @@ backend/
       risk/           explainable risk score and user-impact estimate
       cicd/           CI log analysis, GitHub Actions evidence, workflow optimizations
       release/        readiness policy, decision audit trail, Markdown report
+      assistant/      explainable AI assistant: facts, code context, grounded explanations
   tests/          unit + API tests (no internet or Ollama needed)
 ```
+
+## Documentation
+
+[Architecture](docs/architecture.md) · [Design decisions](docs/decisions.md) · [Evaluation](docs/evaluation.md) ·
+[GitHub Action](docs/github-action.md) · [Deployment](docs/deploy.md)
 
 ## Research background
 

@@ -5,9 +5,10 @@ import { api, ApiError } from "@/lib/api";
 import type { Assessment } from "@/lib/types";
 import { Card } from "./ui";
 
-export function DecisionPanel({ a, onDecided }: { a: Assessment; onDecided: (a: Assessment) => void }) {
+export function DecisionPanel({ a, onDecided, locked = false }: { a: Assessment; onDecided: (a: Assessment) => void; locked?: boolean }) {
   const [reviewer, setReviewer] = useState("");
   const [note, setNote] = useState("");
+  const [token, setToken] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const d = a.decision;
@@ -17,7 +18,7 @@ export function DecisionPanel({ a, onDecided }: { a: Assessment; onDecided: (a: 
     setBusy(true);
     setError(null);
     try {
-      onDecided(await api.decide(a.id, decision, reviewer, note));
+      onDecided(await api.decide(a.id, decision, reviewer, note, token));
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Something went wrong.");
     } finally {
@@ -44,6 +45,13 @@ export function DecisionPanel({ a, onDecided }: { a: Assessment; onDecided: (a: 
           <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2}
             placeholder={againstAdvice ? "Justification (required to approve against the recommendation)" : "Note (optional)"}
             className="w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 outline-none focus:border-violet-400" />
+          {locked && (
+            <>
+              <input value={token} onChange={(e) => setToken(e.target.value)} type="password" placeholder="Owner decision token"
+                className="w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 outline-none focus:border-violet-400" />
+              <p className="text-xs text-slate-500">On this public demo only the owner can record decisions. Everything else is open to try.</p>
+            </>
+          )}
           <div className="flex gap-3">
             <button disabled={busy || !reviewer.trim()} onClick={() => submit("approve")}
               className="rounded-md bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500 disabled:opacity-40">

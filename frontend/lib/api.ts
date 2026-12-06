@@ -1,5 +1,5 @@
 // All calls to the DevFlow AI backend live here.
-import type { Assessment, Health, PullImport, RepoInfo, ReviewJob, Summary } from "./types";
+import type { Assessment, ExplainJob, ExplainStart, Finding, Health, PullImport, RepoInfo, ReviewJob, Summary } from "./types";
 
 // Requests go to the dashboard's own /api route; next.config.ts forwards them to the backend.
 export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "/api";
@@ -14,7 +14,9 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
       headers: { "Content-Type": "application/json", ...(options?.headers ?? {}) },
     });
   } catch {
-    throw new ApiError("Cannot reach the DevFlow backend. Is uvicorn running on port 8000?");
+    throw new ApiError(API_URL.startsWith("http")
+      ? "Cannot reach the DevFlow server. If this is the hosted demo, it may be waking up (about a minute on free hosting): please try again."
+      : "Cannot reach the DevFlow backend. Is uvicorn running on port 8000?");
   }
   if (!response.ok) {
     let detail = `Request failed (${response.status}).`;
@@ -48,7 +50,10 @@ export const api = {
     post<ReviewJob>(`/repositories/${repoId}/pulls/${pr}/reviews?max_files=1`, {}),
   startReview: (repoId: string) => post<ReviewJob>(`/repositories/${repoId}/reviews`, { max_files: 1 }),
   getReview: (id: string) => request<ReviewJob>(`/reviews/${id}`),
-  decide: (id: string, decision: "approve" | "reject", reviewer: string, note: string) =>
-    post<Assessment>(`/assessments/${id}/decision`, { decision, reviewer, note }),
+  decide: (id: string, decision: "approve" | "reject", reviewer: string, note: string, token = "") =>
+    post<Assessment>(`/assessments/${id}/decision`, { decision, reviewer, note, token }),
   reportUrl: (id: string) => `${API_URL}/assessments/${id}/report.md`,
+  explain: (body: { error_text?: string; question?: string; repo_id?: string | null; finding?: Finding | null }) =>
+    post<ExplainStart>("/assistant/explain", body),
+  getExplanation: (id: string) => request<ExplainJob>(`/assistant/jobs/${id}`),
 };

@@ -1,0 +1,26 @@
+# Render blueprint: creates the DevFlow AI backend from this repository.
+# Render dashboard -> New -> Blueprint -> pick this repo.
+services:
+  - type: web
+    name: devflow-ai-api
+    runtime: docker
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    plan: free
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: AI_ENABLED
+        value: "false"            # no AI model on free hosting; AI runs locally (devflow --ai)
+      - key: RATE_LIMIT_PER_HOUR
+        value: "20"
+      - key: MAX_REPO_SIZE_MB
+        value: "300"
+      - key: CLONE_DEPTH
+        value: "30"
+      - key: CORS_ORIGINS
+        sync: false               # set to your Vercel URL, e.g. https://devflow-ai.vercel.app
+      - key: DECISION_TOKEN
+        generateValue: true       # random secret; copy it from Render to approve/reject on the site
+      - key: GITHUB_TOKEN
+        sync: false               # optional read-only token for CI log analysis

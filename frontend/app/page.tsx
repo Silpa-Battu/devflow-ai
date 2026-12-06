@@ -2,9 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import { api, ApiError } from "@/lib/api";
-import type { Assessment, Health, PullImport, ReviewJob, Summary } from "@/lib/types";
+import type { Assessment, AssistantSeed, Health, PullImport, ReviewJob, Summary } from "@/lib/types";
 import { CiPanel, ChecksPanel, FindingsPanel, RiskPanel, StatusBanner } from "@/components/panels";
 import { DecisionPanel } from "@/components/decision";
+import { AssistantPanel } from "@/components/assistant";
 import { Hero, MobileBar, RecentActivity, RiskDonut, Sidebar, StagePipeline, StatCards } from "@/components/overview";
 import { Icon } from "@/components/icons";
 import { Card, Pill, Spinner } from "@/components/ui";
@@ -25,6 +26,8 @@ export default function Dashboard() {
   const [assessment, setAssessment] = useState<Assessment | null>(null);
   const [review, setReview] = useState<ReviewJob | null>(null);
   const polling = useRef<ReturnType<typeof setInterval> | null>(null);
+  const [seed, setSeed] = useState<AssistantSeed | null>(null);
+  const explainText = (error_text: string, question: string) => setSeed({ key: Date.now(), error_text, question });
 
   const refreshSummary = () => api.summary().then(setSummary).catch(() => undefined);
 
@@ -193,13 +196,19 @@ export default function Dashboard() {
             <div className="grid gap-6 xl:grid-cols-3">
               <div className="space-y-6 xl:col-span-2">
                 <RiskPanel risk={assessment.risk} />
-                <CiPanel ci={assessment.ci} status={assessment.ci_status} />
-                <FindingsPanel findings={assessment.findings} />
+                <CiPanel ci={assessment.ci} status={assessment.ci_status} onExplain={explainText} />
+                <FindingsPanel findings={assessment.findings}
+                  onExplain={(f) => setSeed({ key: Date.now(), finding: f, question: `Explain "${f.title}" and how to fix it.` })} />
               </div>
               <div className="space-y-6">
                 <ChecksPanel checks={assessment.checks} />
                 <Card title="AI code review" subtitle="Local model via Ollama. Slow on CPU-only machines; reviews the most important changed file.">
-                  {assessment.review_id ? (
+                  {health?.ai_enabled === false ? (
+                    <p className="text-sm text-slate-400">
+                      Not available on this hosted demo (no AI model on free hosting). Run it locally with Ollama:{" "}
+                      <code className="text-violet-300">devflow check --ai</code>
+                    </p>
+                  ) : assessment.review_id ? (
                     <p className="text-sm text-emerald-300">✅ Included in this assessment.</p>
                   ) : reviewRunning ? (
                     <p className="flex items-center gap-2 text-sm text-slate-300">
@@ -215,11 +224,13 @@ export default function Dashboard() {
                     </>
                   )}
                 </Card>
-                <DecisionPanel key={assessment.id} a={assessment} onDecided={(a) => { setAssessment(a); refreshSummary(); }} />
+                <DecisionPanel key={assessment.id} a={assessment} locked={!!health?.decisions_locked} onDecided={(a) => { setAssessment(a); refreshSummary(); }} />
               </div>
             </div>
           </>
         )}
+
+        <AssistantPanel repoId={target?.repoId ?? null} seed={seed} />
 
         <footer className="pt-4 text-center text-xs text-slate-600">
           DevFlow AI recommends; developers decide. Risk is a rule-based indicator, not a validated prediction.

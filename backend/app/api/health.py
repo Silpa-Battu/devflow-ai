@@ -22,10 +22,12 @@ def fetch_ollama_models(base_url: str) -> Optional[List[str]]:
 @router.get("/health")
 def health() -> dict:
     settings = get_settings()
-    models = fetch_ollama_models(settings.ollama_base_url)
+    models = fetch_ollama_models(settings.ollama_base_url) if settings.ai_enabled else None
     return {
         "status": "ok",
         "ollama": "reachable" if models is not None else "unreachable",
         "model": settings.ollama_model,
         "model_installed": models is not None and settings.ollama_model in models,
+        "ai_enabled": settings.ai_enabled,
+        "decisions_locked": bool(settings.decision_token),
     }

@@ -8,6 +8,8 @@ export interface Health {
   ollama: "reachable" | "unreachable";
   model: string;
   model_installed: boolean;
+  ai_enabled?: boolean;
+  decisions_locked?: boolean;
 }
 
 export interface Finding {
@@ -202,4 +204,51 @@ export interface Summary {
     reviewer: string | null;
     created_at: string;
   }[];
+}
+
+export interface CodeContext {
+  path: string;
+  line: number;
+  start: number;
+  end: number;
+  code: string;
+}
+
+export interface Explanation {
+  summary: string;
+  what_happened: string;
+  root_causes: { cause: string; based_on: string; confidence: string; grounded: boolean }[];
+  fix_steps: { step: string; detail: string; code?: string }[];
+  verify: string;
+  prevent: string;
+  missing_information: string;
+  source: "ai" | "devflow-rules";
+  model?: string;
+  ai_error?: string;
+}
+
+export interface ExplainStart {
+  facts: {
+    question: string;
+    log: { summary: string; errors: LogError[]; failed_tasks: string[]; failed_tests: string[] } | null;
+    code: CodeContext[];
+    finding: Finding | null;
+    has_facts: boolean;
+  };
+  quick: Explanation;
+  job_id: string | null;
+}
+
+export interface ExplainJob {
+  id: string;
+  status: "queued" | "running" | "completed" | "failed" | "interrupted";
+  error: string | null;
+  result: Explanation | null;
+}
+
+export interface AssistantSeed {
+  key: number;
+  error_text?: string;
+  question?: string;
+  finding?: Finding;
 }

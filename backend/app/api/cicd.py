@@ -1,9 +1,10 @@
 """CI/CD analysis: GitHub Actions results for a commit or PR, uploaded logs, and optimizations."""
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 
 from app.api.pulls import _pull, get_github_client
 from app.api.repositories import _data_dir, _repo_folder
 from app.core.config import get_settings
+from app.core.rate_limit import rate_limited
 from app.schemas.cicd import CIReport, LogAnalysis, LogAnalysisRequest
 from app.services.cicd.github_actions import commit_runs, pipeline_history
 from app.services.cicd.log_analyzer import MAX_LOG_CHARS, analyze_log
@@ -15,7 +16,7 @@ from app.services.repositories.detector import detect_project
 router = APIRouter(tags=["ci/cd"])
 
 
-@router.post("/ci/analyze-log", response_model=LogAnalysis)
+@router.post("/ci/analyze-log", response_model=LogAnalysis, dependencies=[Depends(rate_limited)])
 def analyze_uploaded_log(request: LogAnalysisRequest) -> dict:
     """Paste any CI log (GitHub Actions, Jenkins, Bitrise...) to find the failure and likely cause."""
     if len(request.log) > MAX_LOG_CHARS:

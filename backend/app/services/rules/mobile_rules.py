@@ -1,4 +1,4 @@
-"""Deterministic mobile release checks. No AI involved, so results are instant and confirmed.
+"""Deterministic mobile release checks (Android and iOS). No AI involved, so results are instant and confirmed.
 
 Each rule looks at the lines added or removed in a diff and produces findings in the same
 shape as AI findings, but with source="rule" and confidence="high".
@@ -48,8 +48,12 @@ _SECRET_DETECTORS = [
     re.compile(r"\bgithub_pat_[A-Za-z0-9_]{20,}\b"),
     re.compile(r"\bxox[abpr]-[A-Za-z0-9-]{10,}\b"),
     re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"),
-    re.compile(r"""(?i)(?:password|passwd|secret|api[_-]?key|access[_-]?token|auth[_-]?token|client[_-]?secret)[A-Za-z0-9_]*["']?\s*[:=]\s*["'][^"'\s]{8,}["']"""),
 ]
+# Generic "secret_name = 'value'" assignments, checked separately so placeholders can be ignored.
+_ASSIGNED_SECRET = re.compile(
+    r"""(?i)(?:password|passwd|secret|api[_-]?key|access[_-]?token|auth[_-]?token|client[_-]?secret)[A-Za-z0-9_]*["']?\s*[:=]\s*["']([^"'\s]{8,})["']""")
+_PLACEHOLDER = re.compile(r"(?i)your[_-]|xxx|<[^>]*>|change[_-]?me|example|dummy|placeholder|replace|todo|\$\{|\*{3,}")
+_XML_COMMENT = re.compile(r"<!--.*?-->")
 
 
 def _finding(rule_id, category, severity, title, description, recommendation,
@@ -82,8 +86,36 @@ def _nearest_number(lines: List[DiffLine], index: int) -> Optional[int]:
     return None
 
 
+def _without_xml_comments(lines: List[DiffLine]) -> List[DiffLine]:
+    """Blank out anything inside <!-- ... -->, including comments spanning several lines."""
+    cleaned: List[DiffLine] = []
+    in_comment = {"+": False, "-": False}          # track the old and new file separately
+    for line in lines:
+        if line.kind == "@@":
+            cleaned.append(line)
+            continue
+        sides = ["+", "-"] if line.kind == " " else [line.kind]
+        text = line.text
+        side = sides[0]
+        if in_comment[side]:
+            if "-->" in text:
+                text = text.split("-->", 1)[1]
+                for s_ in sides:
+                    in_comment[s_] = False
+            else:
+                text = ""
+        text = _XML_COMMENT.sub("", text)
+        if "<!--" in text:
+            text = text.split("<!--", 1)[0]
+            for s_ in sides:
+                in_comment[s_] = True
+        cleaned.append(DiffLine(line.number, line.kind, text))
+    return cleaned
+
+
 def check_manifest(path: str, lines: List[DiffLine]) -> List[dict]:
     out: List[dict] = []
+    lines = _without_xml_comments(lines)
     for i, line in enumerate(lines):
         if line.kind not in "+-" or line.kind == "@@":
             continue
@@ -244,11 +276,148 @@ def _dependency_changes(path: str, lines: List[DiffLine]) -> List[dict]:
     return out
 
 
+# ---------------------------------------------------------------- iOS
+IOS_PRIVACY_KEYS = {
+    "NSCameraUsageDescription": "Camera", "NSMicrophoneUsageDescription": "Microphone",
+    "NSLocationWhenInUseUsageDescription": "Location (when in use)",
+    "NSLocationAlwaysAndWhenInUseUsageDescription": "Location (always)", "NSLocationAlwaysUsageDescription": "Location (always)",
+    "NSContactsUsageDescription": "Contacts", "NSPhotoLibraryUsageDescription": "Photo library",
+    "NSPhotoLibraryAddUsageDescription": "Photo library (add)", "NSCalendarsUsageDescription": "Calendars",
+    "NSRemindersUsageDescription": "Reminders", "NSBluetoothAlwaysUsageDescription": "Bluetooth",
+    "NSUserTrackingUsageDescription": "Tracking (App Tracking Transparency)", "NSFaceIDUsageDescription": "Face ID",
+    "NSHealthShareUsageDescription": "Health data (read)", "NSHealthUpdateUsageDescription": "Health data (write)",
+    "NSMotionUsageDescription": "Motion", "NSSpeechRecognitionUsageDescription": "Speech recognition",
+    "NSLocalNetworkUsageDescription": "Local network",
+}
+_PLIST_KEY = re.compile(r"<key>\s*([A-Za-z0-9_.-]+)\s*</key>")
+_PLIST_TRUE = re.compile(r"<true\s*/>")
+_IOS_TARGET = re.compile(r"\bIPHONEOS_DEPLOYMENT_TARGET\s*=\s*([0-9.]+)")
+_MARKETING_VERSION = re.compile(r"\bMARKETING_VERSION\s*=\s*([0-9A-Za-z.\-]+)")
+_BUILD_NUMBER = re.compile(r"\bCURRENT_PROJECT_VERSION\s*=\s*([0-9A-Za-z.\-]+)")
+_POD = re.compile(r"""^\s*pod\s+['"]([^'"]+)['"](?:\s*,\s*['"]([^'"]+)['"])?""")
+_POD_PLATFORM = re.compile(r"""^\s*platform\s+:ios\s*,\s*['"]([0-9.]+)['"]""")
+
+
+def _float_version(v: str) -> tuple:
+    return tuple(int(x) for x in re.findall(r"\d+", v)[:3])
+
+
+def check_info_plist(path: str, lines: List[DiffLine]) -> List[dict]:
+    out: List[dict] = []
+    lines = _without_xml_comments(lines)
+    for i, line in enumerate(lines):
+        if line.kind not in ("+", "-"):
+            continue
+        key = _PLIST_KEY.search(line.text)
+        if not key:
+            continue
+        name = key.group(1)
+        number = line.number if line.kind == "+" else _nearest_number(lines, i)
+        if number is None:
+            continue
+        if name in IOS_PRIVACY_KEYS and line.kind == "+":
+            out.append(_finding(
+                "IOS-001", "security", "high", f"iOS permission added: {IOS_PRIVACY_KEYS[name]}",
+                f"The app now declares {name}. Users see a permission prompt, and App Store review checks that "
+                "the reason text is specific and the feature really needs it.",
+                "Make the usage description explain exactly why the app needs it, and update the App Store "
+                "privacy details (privacy nutrition label).", path, number, line.text))
+        elif name in IOS_PRIVACY_KEYS and line.kind == "-":
+            out.append(_finding(
+                "IOS-002", "bug", "high", f"iOS permission description removed: {IOS_PRIVACY_KEYS[name]}",
+                f"{name} was removed. If any code still uses this feature, iOS terminates the app the moment it "
+                "is accessed.",
+                "Search the code for the matching API (camera, location, contacts...) before removing the key.",
+                path, number, line.text))
+        elif name in ("NSAllowsArbitraryLoads", "NSAllowsArbitraryLoadsInWebContent",
+                      "NSExceptionAllowsInsecureHTTPLoads") and line.kind == "+":
+            following = " ".join(l.text for l in lines[i:i + 3] if l.kind in ("+", " "))
+            if _PLIST_TRUE.search(following):
+                general = name.startswith("NSAllowsArbitrary")
+                out.append(_finding(
+                    "IOS-003", "security", "high" if general else "medium",
+                    "App Transport Security disabled" if general else "Insecure HTTP allowed for a domain",
+                    "Unencrypted HTTP connections are now allowed, so traffic can be read or changed on the network. "
+                    "App Store review may ask for a justification.",
+                    "Use HTTPS; if a specific server can't, allow it with a narrow per-domain exception.",
+                    path, number, line.text))
+    return out
+
+
+def check_pbxproj(path: str, lines: List[DiffLine]) -> List[dict]:
+    out: List[dict] = []
+    old_t = [m.group(1) for l in lines if l.kind == "-" for m in [_IOS_TARGET.search(l.text)] if m]
+    new_t = [(m.group(1), l) for l in lines if l.kind == "+" for m in [_IOS_TARGET.search(l.text)] if m]
+    if old_t and new_t:
+        before, (after, line) = max(old_t, key=_float_version), max(new_t, key=lambda x: _float_version(x[0]))
+        if _float_version(after) > _float_version(before):
+            out.append(_finding(
+                "IOS-004", "logic", "high", f"iOS deployment target raised from {before} to {after}",
+                f"Devices that can't run iOS {after} can no longer install or update the app.",
+                "Check how many active users are on older iOS versions before releasing.",
+                path, line.number, line.text))
+    for pattern, rule, label in ((_MARKETING_VERSION, "IOS-005", "Marketing version"),
+                                 (_BUILD_NUMBER, "IOS-005", "Build number")):
+        seen = set()
+        for l in lines:
+            m = pattern.search(l.text) if l.kind == "+" else None
+            if m and m.group(1) not in seen:
+                seen.add(m.group(1))
+                out.append(_finding(rule, "maintainability", "info", f"{label} set to {m.group(1)}",
+                                    "The app version changed, which is required for every App Store release.",
+                                    "No action needed if this is a planned release.", path, l.number, l.text))
+    return out
+
+
+def check_podfile(path: str, lines: List[DiffLine]) -> List[dict]:
+    out: List[dict] = []
+    old_pods = {m.group(1): m.group(2) or "" for l in lines if l.kind == "-" for m in [_POD.search(l.text)] if m}
+    for l in lines:
+        if l.kind != "+":
+            continue
+        platform = _POD_PLATFORM.search(l.text)
+        if platform:
+            out.append(_finding("IOS-004", "logic", "medium", f"CocoaPods iOS platform set to {platform.group(1)}",
+                                "The minimum iOS version for dependencies changed.",
+                                "Keep it consistent with the app's deployment target.", path, l.number, l.text))
+        m = _POD.search(l.text)
+        if not m:
+            continue
+        name, version = m.group(1), m.group(2) or ""
+        if name not in old_pods:
+            out.append(_finding("DEP-001", "maintainability", "info", f"New CocoaPod: {name} {version}".strip(),
+                                "A new library was added to the iOS app.",
+                                "Check its license, size and maintenance status.", path, l.number, l.text))
+        elif old_pods[name] != version:
+            before = old_pods[name]
+            downgrade = bool(before and version) and _version_tuple(version) < _version_tuple(before)
+            out.append(_finding("DEP-002", "maintainability", "medium" if downgrade or _PRERELEASE.search(version) else "low",
+                                f"{name} {'downgraded' if downgrade else 'updated'} {before or 'any'} → {version or 'any'}",
+                                "A library version changed, which can change behaviour or break the build.",
+                                "Read the library's release notes and run the full test suite.", path, l.number, l.text))
+    return out
+
+
+def check_entitlements(path: str, lines: List[DiffLine]) -> List[dict]:
+    out: List[dict] = []
+    for line in _without_xml_comments(lines):
+        key = _PLIST_KEY.search(line.text) if line.kind == "+" else None
+        if key and line.number:
+            out.append(_finding("IOS-006", "security", "medium", f"New iOS capability: {key.group(1)}",
+                                "The app requests a new entitlement (capability). It must be enabled in the Apple "
+                                "developer account and provisioning profile, or the release build fails to sign.",
+                                "Enable the capability for the App ID and regenerate provisioning profiles.",
+                                path, line.number, line.text))
+    return out
+
+
 def check_secrets(path: str, raw_lines: List[str], numbers: List[int]) -> List[dict]:
     """raw_lines are the UNREDACTED added lines; we compare them with their redacted form."""
     out: List[dict] = []
     for text, number in zip(raw_lines, numbers):
-        if any(d.search(text) for d in _SECRET_DETECTORS):
+        assigned = _ASSIGNED_SECRET.search(text)
+        is_real_assignment = bool(assigned) and not _PLACEHOLDER.search(assigned.group(1))
+        if any(d.search(text) for d in _SECRET_DETECTORS) or is_real_assignment:
             out.append(_finding(
                 "SEC-001", "security", "critical", "Possible hardcoded secret",
                 "A key, token or password appears to be written directly in the code. Anyone with "
@@ -305,6 +474,14 @@ def run_rules(repo: Path, base: str = "HEAD~1", head: str = "HEAD") -> dict:
             checker = check_manifest
         elif name.endswith((".gradle", ".gradle.kts")) or name == "libs.versions.toml":
             checker = check_gradle
+        elif name == "Info.plist" or (name.endswith(".plist") and "info" in name.lower()):
+            checker = check_info_plist
+        elif name == "project.pbxproj":
+            checker = check_pbxproj
+        elif name == "Podfile":
+            checker = check_podfile
+        elif name.endswith(".entitlements"):
+            checker = check_entitlements
         is_code = f["category"] in ("source", "build", "manifest", "ci", "other")
 
         if checker or is_code:

@@ -27,14 +27,14 @@ class JobNotFound(Exception):
 
 
 class ReviewJobStore:
-    def __init__(self, executor=None):
+    def __init__(self, executor=None, folder_name: str = "reviews"):
+        self._folder_name = folder_name
         self._executor = executor or ThreadPoolExecutor(max_workers=1, thread_name_prefix="review")
         self._jobs: Dict[str, dict] = {}
         self._lock = threading.Lock()
 
-    @staticmethod
-    def _folder(data_dir: Path) -> Path:
-        folder = Path(data_dir).resolve() / "reviews"
+    def _folder(self, data_dir: Path) -> Path:
+        folder = Path(data_dir).resolve() / self._folder_name
         folder.mkdir(parents=True, exist_ok=True)
         return folder
 

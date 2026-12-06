@@ -19,6 +19,11 @@ class Settings(BaseSettings):
     # AI code review
     review_max_files: int = 5                   # files reviewed per run (biggest changes first)
 
+    # Public deployment safety (all off by default for local use)
+    ai_enabled: bool = True                     # False on hosting without an AI model
+    decision_token: str = ""                    # if set, approve/reject requires this token
+    rate_limit_per_hour: int = 0                # heavy actions per visitor per hour (0 = no limit)
+
     # Dashboard (browser) origins allowed to call this API
     cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
 

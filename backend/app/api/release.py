@@ -2,13 +2,17 @@
 import time
 from typing import List
 
-from fastapi import APIRouter, HTTPException
+import hmac
+
+from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import PlainTextResponse
 
 from app.api import cicd, risk
 from app.api.pulls import _pull
 from app.api.repositories import _data_dir, _repo_folder
 from app.api.reviews import jobs
+from app.core.config import get_settings
+from app.core.rate_limit import rate_limited
 from app.llm.prompts.code_review import SEVERITIES
 from app.schemas.release import AssessmentRequest, DecisionRequest, ReleaseAssessment
 from app.services.release import store
@@ -29,7 +33,8 @@ def _ci_summary(ci: dict) -> List[str]:
     return out
 
 
-@router.post("/repositories/{repo_id}/assessments", response_model=ReleaseAssessment, status_code=201)
+@router.post("/repositories/{repo_id}/assessments", response_model=ReleaseAssessment, status_code=201,
+             dependencies=[Depends(rate_limited)])
 def create_assessment(repo_id: str, request: AssessmentRequest) -> dict:
     """Combine rule checks, the AI review (optional), risk and CI into a release recommendation.
     The result is saved and waits for a human decision."""
@@ -85,6 +90,9 @@ def get_assessment(assessment_id: str) -> dict:
 @router.post("/assessments/{assessment_id}/decision", response_model=ReleaseAssessment)
 def record_decision(assessment_id: str, request: DecisionRequest) -> dict:
     """The human decision. Approving a blocked / insufficient-evidence assessment needs a written reason."""
+    expected = get_settings().decision_token
+    if expected and not hmac.compare_digest(request.token.encode(), expected.encode()):
+        raise HTTPException(status_code=403, detail="Decisions on this server need the owner's decision token.")
     try:
         return store.record_decision(_data_dir(), assessment_id, request.decision, request.reviewer, request.note)
     except store.AssessmentNotFound:

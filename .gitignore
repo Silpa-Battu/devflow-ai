@@ -25,3 +25,6 @@ Thumbs.db
 
 # Local tools
 .claude/
+
+# Generated evaluation output (docs/evaluation.md is the published report)
+backend/evaluation/results.json

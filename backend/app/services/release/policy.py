@@ -16,6 +16,7 @@ DEFAULT_POLICY = {
     "evaluate_ci": True,                # False in pre-merge mode: the PR's own checks report CI
     "require_ci_results": True,         # no CI evidence -> insufficient_evidence
     "require_ai_review": False,         # off by default: AI review is slow on CPU-only machines
+    "warn_without_ai_review": True,     # False where the AI review can't run (GitHub Action, CLI without --ai)
     "warn_on_high_findings": True,
     "warn_on_risk_levels": ["medium", "high"],
 }
@@ -77,6 +78,8 @@ def decide(findings: List[dict], risk: dict, ci: Optional[dict], review_included
     elif policy["require_ai_review"]:
         gaps.append("AI code review is required by policy but was not run.")
         check("AI code review", "missing", "Required by policy.")
+    elif not policy["warn_without_ai_review"]:
+        check("AI code review", "skipped", "Not run here (run `devflow check --ai` locally for an AI review).")
     else:
         warnings.append("AI code review was not run; only rule checks were applied to the code.")
         check("AI code review", "warning", "Not run (optional in this policy).")

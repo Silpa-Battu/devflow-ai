@@ -18,6 +18,7 @@ class DecisionRequest(BaseModel):
     decision: str                       # approve | reject
     reviewer: str
     note: str = ""
+    token: str = ""                     # required only when the server sets DECISION_TOKEN
 
 
 class Check(BaseModel):
