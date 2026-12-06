@@ -87,6 +87,42 @@ def render(lines: List[DiffLine], max_chars: int):
     return "\n".join(out), shown, False
 
 
+def split_diff_by_file(diff_text: str) -> Dict[str, str]:
+    """Split the output of one `git diff` over many files into {new_path: that file's diff}."""
+    files: Dict[str, str] = {}
+    current: Optional[str] = None
+    chunk: List[str] = []
+
+    def flush() -> None:
+        if current is not None:
+            files[current] = "\n".join(chunk) + "\n"
+
+    for line in diff_text.splitlines():
+        if line.startswith("diff --git "):
+            flush()
+            chunk, current = [line], None
+            continue
+        chunk.append(line)
+        if line.startswith("+++ ") and current is None:
+            target = line[4:].strip().strip('"')
+            if target != "/dev/null":
+                current = target[2:] if target.startswith("b/") else target
+        elif line.startswith("--- ") and current is None:
+            source = line[4:].strip().strip('"')     # remembered in case the file was deleted
+            if source != "/dev/null":
+                current = source[2:] if source.startswith("a/") else source
+    flush()
+    return files
+
+
+def context_from_diff(path: str, diff_text: str, max_chars: int) -> FileContext:
+    rendered, shown, truncated = render(parse_diff(diff_text), max_chars)
+    context = FileContext(path=path, lines=shown, rendered=rendered, truncated=truncated)
+    context.valid_lines = {l.number for l in shown if l.number is not None}
+    context.added_lines = {l.number for l in shown if l.kind == "+"}
+    return context
+
+
 def build_file_context(repo: Path, base_sha: str, head_sha: str, path: str, max_chars: int) -> FileContext:
     diff_text = run_git(["diff", "--unified=3", "--no-color", base_sha, head_sha, "--", path], cwd=repo)
     rendered, shown, truncated = render(parse_diff(diff_text), max_chars)

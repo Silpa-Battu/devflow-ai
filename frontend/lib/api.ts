@@ -1,7 +1,8 @@
 // All calls to the DevFlow AI backend live here.
 import type { Assessment, Health, PullImport, RepoInfo, ReviewJob, Summary } from "./types";
 
-export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000";
+// Requests go to the dashboard's own /api route; next.config.ts forwards them to the backend.
+export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "/api";
 
 export class ApiError extends Error {}
 

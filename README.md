@@ -14,6 +14,47 @@ explains every finding with real code evidence, and recommends whether a release
 
 ---
 
+## Use it
+
+**1. On every pull request (GitHub Action).** Add `.github/workflows/devflow.yml` to your repository:
+
+```yaml
+name: DevFlow AI
+on: pull_request
+permissions:
+  contents: read
+  pull-requests: write
+jobs:
+  release-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: Silpa-Battu/devflow-ai@main
+        with:
+          fail-on: blocked
+```
+
+Every PR then gets a DevFlow AI comment (updated on each push) with the release recommendation,
+mobile rule findings with code evidence, the risk score with every factor explained, and a rollout
+plan. The check fails when the change is blocked, e.g. a hardcoded API key. DevFlow AI runs this
+same action on its own pull requests. [More details](docs/github-action.md).
+
+**2. Before you push (command line).** Run it on any local Git repository:
+
+```
+C:\DevFlowAI-Clean\devflow.bat check                 # compare with origin/main
+C:\DevFlowAI-Clean\devflow.bat check --ai            # + local AI review (Ollama)
+C:\DevFlowAI-Clean\devflow.bat check --ci-log build.log --format markdown --output report.md
+```
+
+Exit code 1 when the result is blocked (`--fail-on blocked|warnings|never`), so it works in any CI
+system or as a Git pre-push hook.
+
+**3. Dashboard and API.** Paste a PR link, run the AI review, see CI failures with log evidence, and
+record the human approve/reject decision with an audit trail (see *Run it locally* below).
+
 ## Why
 
 Before every mobile release, developers piece together answers by hand: *What changed? Did it
@@ -59,6 +100,8 @@ flowchart LR
 | AI code review: background jobs, schema-constrained output, validated findings | Done |
 | Mobile rules engine: permissions, exported components, cleartext, SDK levels, versioning, dependency changes, hardcoded secrets, missing tests | Done |
 | Pull-request mode: analyse a PR by link (merge base → head, like GitHub's Files tab) | Done |
+| `devflow` command line (local repos, CI systems, pre-push) | Done |
+| GitHub Action: automatic PR comment + blocking check | Done |
 | Risk and user-impact estimate: explained score, affected user groups, rollout plan | Done |
 | CI/CD analysis: GitHub Actions failures with exact log evidence, root-cause hypotheses, flaky/slow-step detection, workflow optimizations, pasted-log analysis | Done |
 | Release recommendation (Ready / Ready with warnings / Blocked / Insufficient evidence) + human approval audit trail + Markdown report | Done |

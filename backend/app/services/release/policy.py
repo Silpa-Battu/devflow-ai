@@ -13,6 +13,7 @@ from typing import Dict, List, Optional
 DEFAULT_POLICY = {
     "block_on_critical_findings": True,
     "block_on_ci_failure": True,
+    "evaluate_ci": True,                # False in pre-merge mode: the PR's own checks report CI
     "require_ci_results": True,         # no CI evidence -> insufficient_evidence
     "require_ai_review": False,         # off by default: AI review is slow on CPU-only machines
     "warn_on_high_findings": True,
@@ -55,7 +56,9 @@ def decide(findings: List[dict], risk: dict, ci: Optional[dict], review_included
 
     # 2) CI/CD
     ci_status = (ci or {}).get("status", "unavailable")
-    if ci_status == "failed":
+    if not policy["evaluate_ci"]:
+        check("CI/CD pipeline", "skipped", "Not evaluated here; see this pull request's own checks.")
+    elif ci_status == "failed":
         failed = [f"{r['name']} / {j['name']}" for r in ci["runs"] for j in r["failed_jobs"]]
         detail = ", ".join(failed[:5]) or "A workflow failed."
         (blockers if policy["block_on_ci_failure"] else warnings).append(f"CI failed: {detail}")

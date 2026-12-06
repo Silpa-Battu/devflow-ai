@@ -1,0 +1,72 @@
+name: DevFlow AI release check
+description: Mobile release-risk review for pull requests. Rule checks, explained risk and rollout plan, posted as a PR comment.
+author: Shilpa Battu
+branding:
+  icon: shield
+  color: purple
+
+inputs:
+  fail-on:
+    description: "Fail this check when the result is: blocked (default), warnings, or never"
+    default: blocked
+  comment:
+    description: Post or update a pull request comment with the report
+    default: "true"
+  base:
+    description: Ref to compare against (default - the pull request's base branch)
+    default: ""
+  github-token:
+    description: Token used to post the comment
+    default: ${{ github.token }}
+
+outputs:
+  status:
+    description: ready | ready_with_warnings | blocked | insufficient_evidence
+    value: ${{ steps.check.outputs.status }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+
+    - name: Install DevFlow AI
+      shell: bash
+      run: pip install --quiet -r "$GITHUB_ACTION_PATH/backend/requirements-cli.txt"
+
+    - name: Analyse the pull request
+      id: check
+      shell: bash
+      working-directory: ${{ github.action_path }}/backend
+      env:
+        INPUT_BASE: ${{ inputs.base }}
+      run: |
+        args=(check --repo "$GITHUB_WORKSPACE" --format markdown \
+              --output "$RUNNER_TEMP/devflow.md" --json "$RUNNER_TEMP/devflow.json" --fail-on never)
+        if [ -n "$INPUT_BASE" ]; then args+=(--base "$INPUT_BASE"); fi
+        python -m app.cli "${args[@]}"
+        status=$(python -c "import json,sys; print(json.load(open(sys.argv[1]))['status'])" "$RUNNER_TEMP/devflow.json")
+        echo "status=$status" >> "$GITHUB_OUTPUT"
+        cat "$RUNNER_TEMP/devflow.md" >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Comment on the pull request
+      if: inputs.comment == 'true' && github.event_name == 'pull_request'
+      shell: bash
+      working-directory: ${{ github.action_path }}/backend
+      env:
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+      run: python -m app.github_comment "$RUNNER_TEMP/devflow.md"
+
+    - name: Apply the fail-on policy
+      shell: bash
+      env:
+        STATUS: ${{ steps.check.outputs.status }}
+        FAIL_ON: ${{ inputs.fail-on }}
+      run: |
+        echo "DevFlow AI result: $STATUS (fail-on: $FAIL_ON)"
+        case "$FAIL_ON" in
+          never) exit 0 ;;
+          warnings) if [ "$STATUS" != "ready" ]; then echo "::error::DevFlow AI: $STATUS"; exit 1; fi ;;
+          *) if [ "$STATUS" = "blocked" ]; then echo "::error::DevFlow AI: release blocked - see the report"; exit 1; fi ;;
+        esac

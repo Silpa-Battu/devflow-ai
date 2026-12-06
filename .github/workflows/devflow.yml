@@ -1,0 +1,25 @@
+# DevFlow AI reviews its own pull requests (the same action other repositories can use).
+name: DevFlow AI
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: devflow-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  release-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0          # full history so DevFlow can compare against the base branch
+      - uses: ./                  # other repositories use: Silpa-Battu/devflow-ai@main
+        with:
+          fail-on: blocked

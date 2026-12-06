@@ -108,3 +108,11 @@ def test_overall_risk():
     assert overall_risk({"critical": 0, "high": 0, "medium": 2}) == "medium"
     assert overall_risk({"info": 1}) == "low"
     assert overall_risk({}) == "none"
+
+
+def test_split_diff_by_file():
+    from app.services.review.diff_context import split_diff_by_file
+    diff = ("diff --git a/a.kt b/a.kt\n--- a/a.kt\n+++ b/a.kt\n@@ -1 +1 @@\n-x\n+y\n"
+            "diff --git a/old.kt b/old.kt\ndeleted file mode 100644\n--- a/old.kt\n+++ /dev/null\n@@ -1 +0,0 @@\n-z\n")
+    parts = split_diff_by_file(diff)
+    assert set(parts) == {"a.kt", "old.kt"} and "+y" in parts["a.kt"]

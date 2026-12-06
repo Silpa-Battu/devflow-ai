@@ -10,7 +10,8 @@ from pathlib import Path
 from typing import Callable, Dict, List, Optional
 
 from app.services.repositories.changes import get_changes
-from app.services.review.diff_context import DiffLine, build_file_context
+from app.services.repositories.git import run_git
+from app.services.review.diff_context import _HUNK, DiffLine, context_from_diff, split_diff_by_file
 from app.services.review.redact import REDACTED, redact
 
 # Android "dangerous" and high-scrutiny permissions (Play Store reviews these closely).
@@ -257,11 +258,8 @@ def check_secrets(path: str, raw_lines: List[str], numbers: List[int]) -> List[d
     return out
 
 
-def _raw_added_lines(repo: Path, base: str, head: str, path: str):
+def _raw_added_lines(diff: str):
     """Added lines before redaction (needed to detect secrets), with their new line numbers."""
-    from app.services.repositories.git import run_git
-    from app.services.review.diff_context import _HUNK
-    diff = run_git(["diff", "--unified=0", "--no-color", base, head, "--", path], cwd=repo)
     texts, numbers, number = [], [], None
     for raw in diff.splitlines():
         m = _HUNK.match(raw)
@@ -283,6 +281,11 @@ def run_rules(repo: Path, base: str = "HEAD~1", head: str = "HEAD") -> dict:
     changeset = get_changes(repo, base, head)
     findings: List[dict] = []
     scanned: List[str] = []
+
+    # Two git calls for the whole change (not two per file): fast even for very large PRs.
+    b, h = changeset["base_commit"], changeset["head_commit"]
+    with_context = split_diff_by_file(run_git(["diff", "--unified=3", "--no-color", "-M", b, h], cwd=repo, timeout=120))
+    added_only = split_diff_by_file(run_git(["diff", "--unified=0", "--no-color", "-M", b, h], cwd=repo, timeout=120))
 
     for f in changeset["files"]:
         path, name = f["path"], f["path"].rsplit("/", 1)[-1]
@@ -307,12 +310,10 @@ def run_rules(repo: Path, base: str = "HEAD~1", head: str = "HEAD") -> dict:
         if checker or is_code:
             scanned.append(path)
         if checker:
-            ctx = build_file_context(repo, changeset["base_commit"], changeset["head_commit"],
-                                     path, max_chars=200_000)
+            ctx = context_from_diff(path, with_context.get(path, ""), max_chars=200_000)
             findings.extend(checker(path, ctx.lines))
         if is_code:
-            texts, numbers = _raw_added_lines(repo, changeset["base_commit"],
-                                              changeset["head_commit"], path)
+            texts, numbers = _raw_added_lines(added_only.get(path, ""))
             findings.extend(check_secrets(path, texts, numbers))
 
     code_changed = [f for f in changeset["files"] if f["category"] == "source"]
