@@ -1,0 +1,27 @@
+Metadata-Version: 2.4
+Name: devflow-ai
+Version: 1.0.0
+Summary: Release-risk checks for mobile app pull requests: Android and iOS rules, CI failure analysis, explained risk.
+Author: Shilpa Battu
+License: MIT
+Project-URL: Homepage, https://github.com/Silpa-Battu/devflow-ai
+Requires-Python: >=3.10
+Description-Content-Type: text/markdown
+Requires-Dist: httpx>=0.27
+Requires-Dist: pydantic-settings>=2.4
+Requires-Dist: pyyaml>=6.0
+Provides-Extra: server
+Requires-Dist: fastapi>=0.115; extra == "server"
+Requires-Dist: uvicorn[standard]>=0.30; extra == "server"
+
+# devflow (DevFlow AI command line)
+
+Release-risk checks for mobile app changes, in any CI system or before you push.
+
+    pip install "git+https://github.com/Silpa-Battu/devflow-ai@v1#subdirectory=backend"
+    devflow check                       # compare with origin/main
+    devflow check --format markdown --output devflow.md
+    devflow explain --log build.log     # explain a CI failure
+
+Exit code 1 when the change is blocked (configurable with --fail-on or .devflow.yml).
+Docs: https://github.com/Silpa-Battu/devflow-ai

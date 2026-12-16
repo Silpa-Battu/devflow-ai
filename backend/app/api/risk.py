@@ -19,7 +19,8 @@ def assess(repo_id: str, base: str, head: str, review_id: Optional[str]) -> dict
     folder = _repo_folder(repo_id)
     try:
         changeset = changes.get_changes(folder, base, head)
-        findings = run_rules(folder, base, head)["findings"]
+        rules_result = run_rules(folder, base, head)
+        findings = rules_result["findings"]
     except changes.InvalidReference as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 
@@ -33,9 +34,12 @@ def assess(repo_id: str, base: str, head: str, review_id: Optional[str]) -> dict
         result = job["result"]
         if (result["base_commit"], result["head_commit"]) != (changeset["base_commit"], changeset["head_commit"]):
             raise HTTPException(status_code=400, detail="That review was for a different set of commits.")
-        findings += [f for f in result["findings"] if f["source"] == "llm"]   # rules already counted
+        from app.services.config import path_matches
+        findings += [f for f in result["findings"] if f["source"] == "llm"      # rules already counted
+                     and not path_matches(f["file_path"], rules_result["config"]["ignore_paths"])]
 
-    risk = analyze_risk(changeset, findings, ai_review_included=bool(review_id))
+    risk = analyze_risk(changeset, findings, ai_review_included=bool(review_id),
+                        critical_paths=rules_result["critical_paths"])
     return {"repo_id": repo_id, "base_commit": changeset["base_commit"],
             "head_commit": changeset["head_commit"], "review_id": review_id or "", **risk}
 

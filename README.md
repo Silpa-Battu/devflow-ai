@@ -8,7 +8,7 @@
 
 **LLM-assisted code review, CI/CD pipeline optimization and release risk analysis for mobile apps.**
 
-**Live demo:** _coming soon_ · **Use on your repo:** [GitHub Action](docs/github-action.md) · **Deploy your own:** [guide](docs/deploy.md)
+**Watch:** [60-second explainer video](docs/devflow-ai-how-it-works.mp4) · **Live demo:** _coming soon_ · **Use on your repo:** [GitHub Action](docs/github-action.md) · **Deploy your own:** [guide](docs/deploy.md)
 
 DevFlow AI looks at what changed in a mobile app repository, reviews the changes with a local LLM,
 explains every finding with real code evidence, and recommends whether a release is ready.
@@ -33,9 +33,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: Silpa-Battu/devflow-ai@main
-        with:
-          fail-on: blocked
+      - uses: Silpa-Battu/devflow-ai@v1
 ```
 
 Every PR then gets a DevFlow AI comment (updated on each push) with the release recommendation,
@@ -43,7 +41,13 @@ mobile rule findings with code evidence, the risk score with every factor explai
 plan. The check fails when the change is blocked, e.g. a hardcoded API key. DevFlow AI runs this
 same action on its own pull requests. [More details](docs/github-action.md).
 
-**2. Before you push (command line).** Run it on any local Git repository:
+Tune it per repository with a `.devflow.yml` file: turn rules off, change severities, ignore paths,
+mark critical code, set when the check fails. See [configuration and rule reference](docs/configuration.md).
+
+**2. Any CI system, or before you push (command line).** Install with
+`pip install "git+https://github.com/Silpa-Battu/devflow-ai@v1#subdirectory=backend"`, then run `devflow check`.
+Ready-to-copy setups for GitLab CI, Bitrise, Jenkins and a pre-push hook: [CI integrations](docs/ci-integrations.md).
+On Windows from a clone you can also use `devflow.bat`:
 
 ```
 C:\DevFlowAI-Clean\devflow.bat check                 # compare with origin/main
@@ -70,6 +74,18 @@ explanation is shown instead. Findings and CI failures in the dashboard have an 
 
 **4. Dashboard and API.** Paste a PR link, run the AI review, see CI failures with log evidence, and
 record the human approve/reject decision with an audit trail (see *Run it locally* below).
+
+## How DevFlow AI fits with the tools you already use
+
+| Tool | What it does | What DevFlow adds |
+|---|---|---|
+| Android Lint | Checks the whole Android codebase | Looks only at **what this PR changes** and what that means for the **release**; covers **iOS** too |
+| GitHub secret scanning | Detects known secret formats | Also flags mobile secret files (keystores, `google-services.json`, `.env`) and blocks the PR |
+| Dependabot | Opens dependency update PRs | Flags risky dependency changes in any PR: downgrades, major jumps, pre-releases |
+| Danger | A framework for writing your own PR rules | Mobile release rules, risk scoring and CI failure analysis out of the box |
+
+**Privacy:** the action and CLI run entirely on your CI machine. No code is sent to any service; the AI review
+is local (Ollama) and optional.
 
 ## Why
 
@@ -119,6 +135,7 @@ flowchart LR
 | `devflow` command line (local repos, CI systems, pre-push) | Done |
 | Explainable AI assistant: explain errors, CI failures and findings with facts + step-by-step fixes | Done |
 | GitHub Action: automatic PR comment + blocking check | Done |
+| Per-repository configuration (`.devflow.yml`): rules on/off, severities, ignore paths, critical paths, fail policy | Done |
 | Risk and user-impact estimate: explained score, affected user groups, rollout plan | Done |
 | CI/CD analysis: GitHub Actions failures with exact log evidence, root-cause hypotheses, flaky/slow-step detection, workflow optimizations, pasted-log analysis | Done |
 | Release recommendation (Ready / Ready with warnings / Blocked / Insufficient evidence) + human approval audit trail + Markdown report | Done |
@@ -293,7 +310,7 @@ backend/
 
 ## Documentation
 
-[Architecture](docs/architecture.md) · [Design decisions](docs/decisions.md) · [Evaluation](docs/evaluation.md) ·
+[Configuration & rules](docs/configuration.md) · [CI integrations](docs/ci-integrations.md) · [Changelog](CHANGELOG.md) · [Architecture](docs/architecture.md) · [Design decisions](docs/decisions.md) · [Evaluation](docs/evaluation.md) ·
 [GitHub Action](docs/github-action.md) · [Deployment](docs/deploy.md)
 
 ## Research background

@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "devflow-ai"
+version = "1.0.0"
+description = "Release-risk checks for mobile app pull requests: Android and iOS rules, CI failure analysis, explained risk."
+readme = "README-cli.md"
+license = { text = "MIT" }
+authors = [{ name = "Shilpa Battu" }]
+requires-python = ">=3.10"
+dependencies = ["httpx>=0.27", "pydantic-settings>=2.4", "pyyaml>=6.0"]
+
+[project.optional-dependencies]
+server = ["fastapi>=0.115", "uvicorn[standard]>=0.30"]
+
+[project.scripts]
+devflow = "app.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/Silpa-Battu/devflow-ai"
+
+[tool.setuptools.packages.find]
+include = ["app*"]

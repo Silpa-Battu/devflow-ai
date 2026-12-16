@@ -25,12 +25,18 @@ LIMITATIONS = [
 ProgressCallback = Callable[[int, int, Optional[str]], None]
 
 
-def select_files(changeset: dict, max_files: int) -> Tuple[List[dict], List[dict]]:
+def select_files(changeset: dict, max_files: int,
+                 ignore_paths: Optional[List[str]] = None) -> Tuple[List[dict], List[dict]]:
     """Decide which changed files go to the model, and why the others don't."""
     reviewable: List[dict] = []
     skipped: List[dict] = []
     for f in changeset["files"]:
         reason = None
+        if ignore_paths:
+            from app.services.config import path_matches
+            if path_matches(f["path"], ignore_paths):
+                skipped.append({"path": f["path"], "reason": "ignored by .devflow.yml"})
+                continue
         if f["sensitive"]:
             reason = "secret/sensitive file: never sent to the AI model"
         elif f["binary"]:
@@ -74,7 +80,9 @@ def run_review(
     progress: Optional[ProgressCallback] = None,
 ) -> dict:
     changeset = get_changes(repo, base, head)
-    to_review, skipped = select_files(changeset, max_files)
+    from app.services.config import load_config
+    ignore_paths = load_config(repo, changeset["head_commit"])["ignore_paths"]
+    to_review, skipped = select_files(changeset, max_files, ignore_paths)
     total = len(to_review)
 
     findings: List[dict] = []

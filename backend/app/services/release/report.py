@@ -126,6 +126,20 @@ def pr_comment_markdown(r: dict) -> str:
     if r["warnings"]:
         lines += ["", "<details>", "<summary><b>Warnings</b></summary>", ""] + [f"- {w}" for w in r["warnings"]] + ["</details>"]
 
+    cfg = r.get("config") or {}
+    if cfg.get("inline_suppressions"):
+        lines += ["", "<details>", f"<summary><b>Accepted in code</b> ({len(cfg['inline_suppressions'])} "
+                  "<code>devflow-ignore</code> comment(s))</summary>", ""]
+        lines += [f"- {s['rule_id']} at <code>{s['file_path']}:{s['line']}</code>: {_cell(s['reason'])}"
+                  for s in cfg["inline_suppressions"]]
+        lines.append("</details>")
+    if cfg.get("found") or cfg.get("warnings"):
+        hidden = cfg.get("ignored_by_path", 0) + cfg.get("disabled_by_rule", 0)
+        lines += ["", f"<sub>Settings from <code>.devflow.yml</code>: {hidden} finding(s) suppressed, "
+                      f"{cfg.get('severity_changed', 0)} severity change(s).</sub>"]
+        for w in cfg.get("warnings", []):
+            lines.append(f"\n> ⚠️ {w}")
+
     lines += ["", "---",
               f"<sub>DevFlow AI recommends; a developer decides. Commits `{r['base_commit'][:7]}..{r['head_commit'][:7]}`. "
               "Risk is a rule-based indicator, not a validated prediction. AI findings are hypotheses to verify.</sub>"]

@@ -503,9 +503,18 @@ def run_rules(repo: Path, base: str = "HEAD~1", head: str = "HEAD") -> dict:
             code_changed[0]["path"], 1, "(applies to the whole change)",
             "Tests elsewhere may already cover this change."))
 
+    # Team settings from .devflow.yml at the analysed commit.
+    from app.services import config as devflow_config
+    cfg = devflow_config.load_config(repo, changeset["head_commit"])
+    findings, stats = devflow_config.apply_config(findings, cfg)
+    findings, inline = devflow_config.apply_inline_suppressions(repo, changeset["head_commit"], findings)
+    stats["suppressed_inline"] = len(inline)
+
     return {
         "base_commit": changeset["base_commit"],
         "head_commit": changeset["head_commit"],
         "files_scanned": scanned,
         "findings": findings,
+        "config": {**devflow_config.summary(cfg, stats), "inline_suppressions": inline[:50]},
+        "critical_paths": cfg["critical_paths"],
     }

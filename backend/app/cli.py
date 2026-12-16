@@ -67,7 +67,14 @@ def run_check(repo: Path, base: Optional[str], head: str, ai: bool, max_files: i
     _say(f"DevFlow AI: {changeset['files_changed']} files changed "
          f"({changeset['base_commit'][:7]}..{changeset['head_commit'][:7]})")
 
-    findings = run_rules(repo, base_ref, head)["findings"]
+    rules_result = run_rules(repo, base_ref, head)
+    findings = rules_result["findings"]
+    cfg = rules_result["config"]
+    if cfg["found"]:
+        _say(f"  using .devflow.yml ({cfg['rules_configured']} rule settings, "
+             f"{cfg['ignored_by_path'] + cfg['disabled_by_rule']} findings suppressed)")
+    for w in cfg["warnings"]:
+        _say(f"  warning: {w}")
     _say(f"  mobile rules: {len(findings)} finding(s)")
 
     review_info = None
@@ -83,7 +90,9 @@ def run_check(repo: Path, base: Optional[str], head: str, ai: bool, max_files: i
         review = run_review(repo, base_ref, head, provider, max_files=max_files,
                             max_chars=s.llm_max_context_chars,
                             progress=lambda d, t, f: f and _say(f"    reviewing {f} ({d + 1}/{t})"))
-        llm = [f for f in review["findings"] if f["source"] == "llm"]
+        from app.services.config import path_matches
+        llm = [f for f in review["findings"] if f["source"] == "llm"
+               and not path_matches(f["file_path"], cfg["ignore_paths"])]
         findings += llm
         review_info = {"model": review["model"], "files_reviewed": review["files_reviewed"],
                        "missing_context": review["missing_context"]}
@@ -99,7 +108,8 @@ def run_check(repo: Path, base: Optional[str], head: str, ai: bool, max_files: i
     for n, f in enumerate(findings, start=1):
         f["id"] = f"D{n:03d}"
 
-    risk = analyze_risk(changeset, findings, ai_review_included=ai)
+    risk = analyze_risk(changeset, findings, ai_review_included=ai,
+                        critical_paths=rules_result["critical_paths"])
     decision = decide(findings, risk, None, review_included=ai,
                       policy={"evaluate_ci": False, "require_ci_results": False,
                               "warn_without_ai_review": False})
@@ -116,6 +126,7 @@ def run_check(repo: Path, base: Optional[str], head: str, ai: bool, max_files: i
         "findings": findings,
         "risk": risk,
         "ai_review": review_info,
+        "config": cfg,
         "ci_logs": ci_analyses,
     }
 
@@ -207,7 +218,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     check.add_argument("--format", choices=["text", "markdown", "json"], default="text")
     check.add_argument("--output", type=Path, help="write the report to this file")
     check.add_argument("--json", dest="json_path", type=Path, help="also write the JSON report here")
-    check.add_argument("--fail-on", choices=["blocked", "warnings", "never"], default="blocked")
+    check.add_argument("--fail-on", choices=["blocked", "warnings", "never"], default=None,
+                       help="when to exit with code 1 (default: fail_on in .devflow.yml, else blocked)")
     explain_p = sub.add_parser("explain", help="explain an error and how to fix it")
     explain_p.add_argument("question", nargs="*", help="what you want to know (optional)")
     explain_p.add_argument("--log", type=Path, help="file with the error output or CI log")
@@ -226,6 +238,9 @@ def main(argv: Optional[List[str]] = None) -> int:
         _say(f"error: {exc}")
         return 2
 
+    fail_on = args.fail_on or report["config"].get("fail_on") or "blocked"
+    report["fail_on"] = fail_on
+    report["should_fail"] = should_fail(report["status"], fail_on)
     rendered = {"json": lambda: json.dumps(report, indent=2), "markdown": lambda: pr_comment_markdown(report),
                 "text": lambda: to_text(report)}[args.format]()
     if args.output:
@@ -237,8 +252,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     if args.json_path:
         _user_path(args.json_path).write_text(json.dumps(report, indent=2), encoding="utf-8")
 
-    failed = should_fail(report["status"], args.fail_on)
-    _say(f"DevFlow AI: {report['status']}" + (f" (failing because --fail-on={args.fail_on})" if failed else ""))
+    failed = report["should_fail"]
+    _say(f"DevFlow AI: {report['status']}" + (f" (failing because fail_on={fail_on})" if failed else ""))
     return 1 if failed else 0
 
 

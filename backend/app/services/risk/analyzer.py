@@ -78,7 +78,7 @@ def _level(score: int, has_critical: bool) -> str:
 
 
 def analyze_risk(changeset: dict, findings: List[dict], ai_review_included: bool,
-                 ci_included: bool = False) -> dict:
+                 ci_included: bool = False, critical_paths: Optional[List[str]] = None) -> dict:
     factors: List[dict] = []
 
     def add(name: str, points: int, detail: str, evidence: Optional[List[str]] = None) -> None:
@@ -113,6 +113,13 @@ def analyze_risk(changeset: dict, findings: List[dict], ai_review_included: bool
                 factors.append({"factor": f"Touches {name.lower()}", "points": 0,
                                 "detail": why + " (area points already at their limit)",
                                 "evidence": hits[:10]})
+
+    # 2b) Code the team marked as critical in .devflow.yml
+    if critical_paths:
+        from app.services.config import path_matches
+        hits = [f["path"] for f in files if path_matches(f["path"], critical_paths)]
+        if hits:
+            add("Touches team-critical code", 3, "Files your team marked as critical in .devflow.yml changed.", hits)
 
     # 3) Build and dependency changes
     build = [f["path"] for f in files if f["category"] == "build"]

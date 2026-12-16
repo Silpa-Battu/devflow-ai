@@ -56,5 +56,6 @@ class ReleaseAssessment(BaseModel):
     ci_summary: List[str]
     ci: Optional[Dict[str, Any]] = None     # full CI report (failed steps, log evidence, optimizations)
     duration_seconds: Optional[float] = None
+    config: Optional[Dict[str, Any]] = None  # .devflow.yml summary
     policy: Dict[str, Any]
     decision: Decision

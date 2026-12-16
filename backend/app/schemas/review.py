@@ -1,5 +1,5 @@
 """Shapes of the data the code review API sends and receives."""
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel
 
@@ -87,3 +87,4 @@ class RuleCheckResult(BaseModel):
     files_scanned: List[str]
     findings: List[Finding]
     severity_counts: Dict[str, int]
+    config: Optional[Dict[str, Any]] = None

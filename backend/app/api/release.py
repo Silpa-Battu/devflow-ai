@@ -47,10 +47,13 @@ def create_assessment(repo_id: str, request: AssessmentRequest) -> dict:
 
     # Risk also runs the rule checks and validates the review (same commits, completed).
     risk_result = risk.assess(repo_id, base, head, request.review_id)
-    findings = run_rules(_repo_folder(repo_id), base, head)["findings"]
+    rules_result = run_rules(_repo_folder(repo_id), base, head)
+    findings = rules_result["findings"]
     if request.review_id:
         job = jobs.get(_data_dir(), request.review_id)
-        findings += [f for f in job["result"]["findings"] if f["source"] == "llm"]
+        from app.services.config import path_matches
+        findings += [f for f in job["result"]["findings"] if f["source"] == "llm"
+                     and not path_matches(f["file_path"], rules_result["config"]["ignore_paths"])]
     rank = {s: i for i, s in enumerate(SEVERITIES)}
     findings.sort(key=lambda f: (rank[f["severity"]], f["file_path"], f["line_start"]))
     for n, f in enumerate(findings, start=1):
@@ -75,6 +78,7 @@ def create_assessment(repo_id: str, request: AssessmentRequest) -> dict:
         "ci_summary": _ci_summary(ci) if ci else [],
         "ci": ci,
         "duration_seconds": round(time.monotonic() - started, 1),
+        "config": rules_result["config"],
     }
     return store.save(_data_dir(), assessment)
 

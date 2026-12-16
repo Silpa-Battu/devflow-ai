@@ -83,3 +83,32 @@ def test_comment_is_updated_not_duplicated(monkeypatch, tmp_path):
     existing.pop()                                   # no DevFlow comment yet -> create one
     assert github_comment.upsert_comment(report) == "posted comment on PR #7"
     assert calls[-1][0] == "POST"
+
+
+def test_github_annotations_point_at_lines():
+    from app.github_annotations import annotations
+    lines = annotations({"findings": [
+        {"rule_id": "SEC-001", "severity": "critical", "title": "Possible hardcoded secret", "file_path": "app/A.kt",
+         "line_start": 3, "line_end": 3, "description": "Key: in code, 100%", "recommendation": "Rotate it.", "source": "rule"},
+        {"rule_id": None, "severity": "medium", "title": "Maybe a bug", "file_path": "b.kt",
+         "line_start": 9, "line_end": 10, "description": "x", "recommendation": "y", "source": "llm"}]})
+    assert lines[0].startswith("::error file=app/A.kt,line=3,endLine=3,title=DevFlow SEC-001 (critical)%3A")
+    assert "100%25" in lines[0]                                  # escaped for GitHub
+    assert lines[1].startswith("::warning file=b.kt,line=9,endLine=10") and "[AI hypothesis]" in lines[1]
+
+
+def test_comment_mode_findings_stays_quiet_or_clears(monkeypatch, tmp_path):
+    event = tmp_path / "event.json"
+    event.write_text(json.dumps({"pull_request": {"number": 3}}))
+    md, js = tmp_path / "r.md", tmp_path / "r.json"
+    md.write_text(COMMENT_MARKER + "\nreport")
+    js.write_text(json.dumps({"status": "ready", "findings": []}))
+    for k, v in {"GITHUB_TOKEN": "t", "GITHUB_REPOSITORY": "o/r", "GITHUB_EVENT_PATH": str(event)}.items():
+        monkeypatch.setenv(k, v)
+    calls, existing = [], []
+    monkeypatch.setattr(github_comment, "_request",
+                        lambda m, u, t, b=None: (calls.append((m, b)), existing if m == "GET" else {})[1])
+    assert "no comment posted" in github_comment.upsert_comment(md, js, "findings")
+    existing.append({"id": 5, "body": COMMENT_MARKER + "\nold warning"})
+    assert "all-clear" in github_comment.upsert_comment(md, js, "findings")
+    assert "no findings" in calls[-1][1]["body"]
