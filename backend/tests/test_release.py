@@ -45,9 +45,23 @@ def test_missing_ci_means_insufficient_evidence(ci):
 
 def test_warnings_only():
     risky = {"level": "high", "score": 9, "impact": {"summary": "Touches login."}}
-    result = decide([_finding("high", "llm")], risky, CI_PASSED, review_included=False)
+    result = decide([_finding("high", "llm")], risky, CI_PASSED, review_included=False,
+                    policy={"warn_without_ai_review": True})
     assert result["status"] == "ready_with_warnings"
     assert len(result["warnings"]) == 3          # high finding, no AI review, high risk
+
+
+def test_optional_ai_review_not_run_is_skipped_by_default():
+    result = decide([], LOW_RISK, CI_PASSED, review_included=False)
+    assert result["status"] == "ready"
+    assert {c["check"]: c["result"] for c in result["checks"]}["AI code review"] == "skipped"
+
+
+def test_risk_warning_names_factors_when_no_area():
+    risk = {"level": "medium", "score": 4, "impact": {"summary": "No sensitive app areas detected.", "areas": []},
+            "factors": [{"factor": "Change size", "points": 2}, {"factor": "Build configuration changed", "points": 1}]}
+    w = decide([], risk, CI_PASSED, True)["warnings"][0]
+    assert w == "Release risk is medium: driven by change size, build configuration changed."
 
 
 def test_policy_can_require_ai_review():

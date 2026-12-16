@@ -61,3 +61,15 @@ def test_score_alone_never_reaches_critical():
     risk = analyze_risk(huge, [], False)
     assert risk["level"] == "high"
     assert sum(f["points"] for f in risk["factors"] if f["factor"].startswith("Touches")) == 5
+
+
+def test_secrets_store_and_buildkite_changes_are_flagged():
+    from app.services.repositories.changes import categorize
+    paths = [".a8c-secrets/SPCredentials.swift.age", ".buildkite/commands/release-build.sh",
+             "Scripts/Build-Phases/decrypt-secrets.sh", "Simplenote.xcodeproj/project.pbxproj"]
+    changeset = {"files": [{"path": p, "binary": p.endswith(".age"), "category": categorize(p)} for p in paths],
+                 "lines_added": 150, "lines_deleted": 40}
+    risk = analyze_risk(changeset, [], ai_review_included=False)
+    names = [f["factor"] for f in risk["factors"]]
+    assert "Touches app secrets & signing" in names and "CI/release pipeline changed" in names
+    assert "Touches authentication" not in names

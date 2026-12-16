@@ -17,7 +17,8 @@ router = APIRouter(prefix="/repositories", tags=["repositories"])
 
 
 def _data_dir() -> Path:
-    return Path(get_settings().data_dir).resolve()
+    from app.core.config import BACKEND_DIR
+    return (BACKEND_DIR / get_settings().data_dir).resolve()   # absolute DATA_DIR is kept as is
 
 
 def _repo_folder(repo_id: str) -> Path:

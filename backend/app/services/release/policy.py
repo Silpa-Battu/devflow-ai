@@ -16,7 +16,7 @@ DEFAULT_POLICY = {
     "evaluate_ci": True,                # False in pre-merge mode: the PR's own checks report CI
     "require_ci_results": True,         # no CI evidence -> insufficient_evidence
     "require_ai_review": False,         # off by default: AI review is slow on CPU-only machines
-    "warn_without_ai_review": True,     # False where the AI review can't run (GitHub Action, CLI without --ai)
+    "warn_without_ai_review": False,    # True to warn on every PR that had no AI review
     "warn_on_high_findings": True,
     "warn_on_risk_levels": ["medium", "high"],
 }
@@ -60,14 +60,15 @@ def decide(findings: List[dict], risk: dict, ci: Optional[dict], review_included
     if not policy["evaluate_ci"]:
         check("CI/CD pipeline", "skipped", "Not evaluated here; see this pull request's own checks.")
     elif ci_status == "failed":
-        failed = [f"{r['name']} / {j['name']}" for r in ci["runs"] for j in r["failed_jobs"]]
+        failed = [r["name"] if r["name"] == j["name"] else f"{r['name']} / {j['name']}"
+                  for r in ci["runs"] for j in r["failed_jobs"]]
         detail = ", ".join(failed[:5]) or "A workflow failed."
         (blockers if policy["block_on_ci_failure"] else warnings).append(f"CI failed: {detail}")
         check("CI/CD pipeline", "fail", detail)
     elif ci_status == "passed":
         check("CI/CD pipeline", "pass", "All workflow runs for this commit passed.")
     else:
-        detail = {"running": "CI is still running.", "no_runs": "No CI runs found for this commit.",
+        detail = {"running": "CI is still running.", "no_runs": "No CI results found for this commit (GitHub Actions, checks or commit statuses).",
                   "unavailable": "CI results could not be retrieved."}.get(ci_status, ci_status)
         (gaps if policy["require_ci_results"] else warnings).append(detail)
         check("CI/CD pipeline", "missing", detail)
@@ -87,7 +88,12 @@ def decide(findings: List[dict], risk: dict, ci: Optional[dict], review_included
     # 4) Risk
     level = risk["level"]
     if level in policy["warn_on_risk_levels"]:
-        warnings.append(f"Release risk is {level}: {risk['impact']['summary']}")
+        if (risk.get("impact") or {}).get("areas", True):
+            why = risk["impact"]["summary"]
+        else:
+            top = [f["factor"].lower() for f in risk.get("factors", []) if f["points"] > 0][:3]
+            why = "driven by " + ", ".join(top) + "." if top else risk["impact"]["summary"]
+        warnings.append(f"Release risk is {level}: {why}")
         check("Release risk", "warning", f"{level} (score {risk['score']}).")
     elif level == "critical":
         check("Release risk", "fail", "critical (driven by critical findings).")

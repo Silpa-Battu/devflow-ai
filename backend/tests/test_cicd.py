@@ -176,3 +176,63 @@ def test_screenshot_failures_get_a_specific_hint():
     result = analyze_log(log)
     assert result["hypotheses"][0]["title"] == "Screenshot tests differ from their reference images"
     assert result["summary"].startswith("Screenshot tests differ")
+
+
+def test_buildkite_status_and_external_checks_count_as_ci():
+    def handler(request):
+        path = request.url.path
+        if path.endswith("/actions/runs"):
+            return httpx.Response(200, json={"workflow_runs": []})
+        if path.endswith("/check-runs"):
+            return httpx.Response(200, json={"check_runs": [
+                {"name": "Bitrise build", "status": "completed", "conclusion": "success",
+                 "html_url": "https://bitrise/1", "app": {"slug": "bitrise", "name": "Bitrise"}},
+                {"name": "Android CI", "status": "completed", "conclusion": "success",
+                 "app": {"slug": "github-actions", "name": "GitHub Actions"}}]})
+        if path.endswith("/status"):
+            return httpx.Response(200, json={"statuses": [
+                {"context": "buildkite/simplenote-ios", "state": "failure", "target_url": "https://buildkite/9"}]})
+        return httpx.Response(404)
+    client = GitHubClient("https://api.github.com", token="t", transport=httpx.MockTransport(handler))
+    result = commit_runs(client, "o", "r", "a" * 40)
+    assert result["status"] == "failed"
+    names = [r["name"] for r in result["runs"]]
+    assert names == ["Bitrise build", "buildkite/simplenote-ios"]          # Actions check not counted twice
+    failed = result["runs"][1]["failed_jobs"][0]
+    assert failed["url"] == "https://buildkite/9" and "buildkite" in failed["log_error"]
+
+
+def test_pending_external_status_means_running():
+    def handler(request):
+        if request.url.path.endswith("/status"):
+            return httpx.Response(200, json={"statuses": [{"context": "ci/jenkins", "state": "pending"}]})
+        if request.url.path.endswith("/actions/runs"):
+            return httpx.Response(200, json={"workflow_runs": []})
+        return httpx.Response(404)
+    client = GitHubClient("https://api.github.com", token="t", transport=httpx.MockTransport(handler))
+    assert commit_runs(client, "o", "r", "a" * 40)["status"] == "running"
+
+
+def test_cla_check_is_not_ci_evidence_and_parent_status_not_double_counted():
+    def handler(request):
+        p = request.url.path
+        if p.endswith("/actions/runs"):
+            return httpx.Response(200, json={"workflow_runs": []})
+        if p.endswith("/status"):
+            return httpx.Response(200, json={"statuses": [
+                {"context": "cla/google", "state": "success"},
+                {"context": "buildkite/app", "state": "failure"},
+                {"context": "buildkite/app/ui-test", "state": "failure"}]})
+        return httpx.Response(404)
+    client = GitHubClient("https://api.github.com", token="t", transport=httpx.MockTransport(handler))
+    result = commit_runs(client, "o", "r", "a" * 40)
+    assert [r["name"] for r in result["runs"]] == ["buildkite/app/ui-test"]
+
+    def only_cla(request):
+        if request.url.path.endswith("/status"):
+            return httpx.Response(200, json={"statuses": [{"context": "cla/google", "state": "success"}]})
+        if request.url.path.endswith("/actions/runs"):
+            return httpx.Response(200, json={"workflow_runs": []})
+        return httpx.Response(404)
+    client = GitHubClient("https://api.github.com", token="t", transport=httpx.MockTransport(only_cla))
+    assert commit_runs(client, "o", "r", "a" * 40)["status"] == "no_runs"

@@ -21,8 +21,9 @@ SENSITIVE_NAMES = {
     "keystore.properties", "secrets.properties", "credentials.json",
 }
 SENSITIVE_EXTENSIONS = {".jks", ".keystore", ".pem", ".key", ".p12", ".pfx", ".p8", ".mobileprovision"}
-CI_PATHS = (".github/", ".circleci/", "fastlane/", ".gitlab-ci.yml", "Jenkinsfile",
-            "bitrise.yml", "codemagic.yaml", "azure-pipelines.yml")
+CI_PATHS = (".github/", ".circleci/", ".buildkite/", "fastlane/", ".gitlab-ci.yml", "Jenkinsfile",
+            "bitrise.yml", "bitrise.yaml", "codemagic.yaml", "codemagic.yml", "azure-pipelines.yml",
+            ".travis.yml", "appcenter-post-build.sh")
 STATUS_NAMES = {"A": "added", "M": "modified", "D": "deleted", "R": "renamed",
                 "C": "copied", "T": "type_changed"}
 

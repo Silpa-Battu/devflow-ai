@@ -1,5 +1,20 @@
 # Changelog
 
+## v1.0.1 (December 2026)
+
+Fixes found by testing on real open-source apps (Now in Android, Architecture Samples, Simplenote iOS):
+
+- CI from any provider: Buildkite, Jenkins, Bitrise, CircleCI and Codemagic results reported to GitHub
+  (commit statuses and check runs) now count as CI evidence. Before, teams not on GitHub Actions always got
+  "insufficient evidence". Contributor-agreement, licence and PR-title checks are not counted as CI, and an
+  overall Buildkite status is not counted twice with the failing step under it.
+- New risk area "App secrets & signing" (secret stores, keystores, provisioning profiles, encrypted config) and a
+  "CI/release pipeline changed" factor (`.buildkite/`, Bitrise, Codemagic, Travis and more).
+- An optional AI review that was not run is shown as "skipped" instead of a warning on every PR.
+- Clearer risk warning when no sensitive area changed (names what drove the score).
+- The server finds `backend/.env` and `backend/data` wherever it is started from (it used to lose the
+  GitHub token when started from the project root).
+
 ## v1.0.0 (December 2026)
 
 First stable release.

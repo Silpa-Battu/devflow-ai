@@ -84,6 +84,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="DevFlow AI smoke + performance test")
     parser.add_argument("--api", default="http://127.0.0.1:8000")
     parser.add_argument("--dashboard", default="http://localhost:3000")
+    parser.add_argument("--no-dashboard", action="store_true", help="skip the dashboard page check")
     parser.add_argument("--repos", nargs="*", default=DEFAULT_REPOS)
     args = parser.parse_args()
     api = args.api.rstrip("/")
@@ -103,9 +104,11 @@ def main() -> int:
         print("\nServer not reachable; stopping.")
         return 1
 
-    if args.dashboard:
-        s, _, t = call("GET", args.dashboard, timeout=120)
-        step("dashboard page loads", s, t, s == 200)
+    if args.dashboard and not args.no_dashboard:
+        s, page, t = call("GET", args.dashboard, timeout=120)
+        why = ("not running (start it with `npm run dev` in frontend/, or pass --no-dashboard to skip)"
+               if s == 0 else f"HTTP {s}")
+        step("dashboard page loads", s, t, s == 200, "" if s == 200 else why)
 
     s, body, t = call("POST", f"{api}/ci/analyze-log", {"log": SAMPLE_LOG})
     step("CI log analysis (pasted log)", s, t, s == 200 and body.get("primary_category") == "compilation",
@@ -141,6 +144,12 @@ def main() -> int:
         note = (f"{a['status']} · risk {a['risk']['level']} · CI {a['ci_status']} · {len(a['findings'])} findings"
                 if s == 201 else detail(a))
         step(f"{repo} #{number}: full assessment", s, t, s == 201, note)
+        if s == 201:   # CI evidence must be real, not a "could not download" placeholder
+            log_errors = [j.get("log_error") for r in (a.get("ci") or {}).get("runs", [])
+                          for j in r.get("failed_jobs", []) if r.get("event") != "external"]
+            bad = [e for e in log_errors if e and "token" in e.lower()]
+            step(f"{repo} #{number}: CI logs analysed", 0, 0, not bad,
+                 bad[0] if bad else f"{len(log_errors)} failed job(s), logs read" if log_errors else "no failed jobs")
         if s == 201:
             s2, md, t2 = call("GET", f"{api}/assessments/{a['id']}/report.md")
             step(f"{repo} #{number}: markdown report", s2, t2, s2 == 200 and "Release assessment" in str(md))

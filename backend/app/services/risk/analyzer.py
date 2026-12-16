@@ -12,7 +12,7 @@ from typing import Dict, List, Optional
 # Sensitive app areas, detected from changed file paths.
 # (pattern, area name, who is affected, why it matters, extra rollout advice, points)
 AREAS = [
-    (r"auth(?!or)|login|signin|sign_in|signup|session|oauth|credential|password|biometric",
+    (r"auth(?!or)|login|signin|sign_in|signup|session|oauth|password|biometric",
      "Authentication", "All users who sign in",
      "A bug here can lock users out or expose accounts.",
      "Test sign-in, sign-out, session expiry and password reset on a real device.", 3),
@@ -24,6 +24,11 @@ AREAS = [
      "Stored user data", "Every user who updates the app",
      "Data bugs can lose or corrupt what users saved, and are hard to undo after release.",
      "Test upgrading from the previous app version with real data before release.", 3),
+    (r"secret|credential|signing|provision|\.jks$|\.keystore$|\.p12$|\.mobileprovision$|\.enc$|\.age$"
+     r"|google-services\.json$|googleservice-info\.plist$",
+     "App secrets & signing", "All users of the next release",
+     "If secrets or signing break, release builds fail or ship without working API keys.",
+     "Make a signed release build on CI from a clean checkout and check that API keys work in it.", 2),
     (r"(^|/)androidmanifest\.xml$|info\.plist$|permission",
      "Permissions & app configuration", "All users",
      "Permission and manifest changes affect store review and what users are asked to allow.",
@@ -125,6 +130,10 @@ def analyze_risk(changeset: dict, findings: List[dict], ai_review_included: bool
     build = [f["path"] for f in files if f["category"] == "build"]
     if build:
         add("Build configuration changed", 1, "Build or dependency files changed.", build)
+
+    pipeline = [f["path"] for f in files if f["category"] == "ci"]
+    if pipeline:
+        add("CI/release pipeline changed", 1, "Changes to how the app is built, tested or shipped.", pipeline)
 
     # 4) Findings from rules and the AI review
     counts: Dict[str, int] = {}

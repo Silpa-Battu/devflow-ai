@@ -29,7 +29,9 @@ def _ci_summary(ci: dict) -> List[str]:
         out.append(f"{run['name']}: {run['conclusion'] or run['status']}")
         for job in run["failed_jobs"]:
             why = job["analysis"]["summary"] if job.get("analysis") else (job.get("log_error") or "")
-            out.append(f"  failed job {job['name']} (step: {job['failed_step']}): {why}")
+            step = f" (step: {job['failed_step']})" if job.get("failed_step") else ""
+            link = f" {job['url']}" if run.get("event") == "external" and job.get("url") else ""
+            out.append(f"  failed job {job['name']}{step}: {why}{link}")
     return out
 
 

@@ -1,6 +1,7 @@
 """Collect GitHub Actions evidence for one commit, plus recent pipeline history."""
 from __future__ import annotations
 
+import re
 from collections import defaultdict
 from datetime import datetime
 from typing import Dict, List, Optional
@@ -65,6 +66,8 @@ def commit_runs(client: GitHubClient, owner: str, repo: str, head_sha: str,
             "failed_jobs": failed_jobs,
         })
 
+    result_runs += external_checks(client, base, head_sha)
+
     if not result_runs:
         status = "no_runs"
     elif any(r["status"] != "completed" for r in result_runs):
@@ -74,6 +77,55 @@ def commit_runs(client: GitHubClient, owner: str, repo: str, head_sha: str,
     else:
         status = "passed"
     return {"status": status, "runs": result_runs}
+
+
+EXTERNAL_NOTE = ("Logs live in {provider}; DevFlow reads GitHub Actions logs directly. "
+                 "Paste this job's log into the assistant (or `devflow explain --log`) for an analysis.")
+# Checks that are not builds or tests: a contributor agreement passing is not evidence the app works.
+NOT_CI = re.compile(r"(^|[/ _-])(cla|dco|license|licence|semantic|wip|stale|labels?|title|pr-title|conventional)"
+                    r"($|[/ _-])", re.IGNORECASE)
+STATE_TO_CONCLUSION = {"success": "success", "failure": "failure", "error": "failure", "pending": None}
+
+
+def external_checks(client: GitHubClient, base: str, head_sha: str) -> List[dict]:
+    """CI that reports to GitHub without being GitHub Actions: check runs from other apps and
+    commit statuses (Buildkite, Jenkins, Bitrise, CircleCI, Codemagic...). Failures are listed with a
+    link; their logs stay with that provider."""
+    out: List[dict] = []
+
+    def entry(name: str, provider: str, done: bool, conclusion: Optional[str], url: str) -> dict:
+        failed = conclusion in FAILED
+        return {"name": name, "event": "external", "status": "completed" if done else "in_progress",
+                "conclusion": conclusion, "attempt": 1, "url": url or "", "duration_seconds": None,
+                "jobs_total": 1, "provider": provider,
+                "failed_jobs": [{"name": name, "conclusion": conclusion, "failed_step": None, "url": url or "",
+                                 "analysis": None, "log_error": EXTERNAL_NOTE.format(provider=provider)}]
+                               if failed else []}
+    try:
+        checks = client.get_json(f"{base}/commits/{head_sha}/check-runs?per_page=100").get("check_runs", [])
+    except GitHubError:
+        checks = []
+    for c in checks:
+        app = (c.get("app") or {})
+        if app.get("slug") == "github-actions" or NOT_CI.search(c.get("name", "")):
+            continue                                   # Actions are covered, with logs, above
+        out.append(entry(c.get("name", "check"), app.get("name") or "an external CI service",
+                         c.get("status") == "completed", c.get("conclusion"), c.get("html_url") or c.get("details_url")))
+    try:
+        statuses = client.get_json(f"{base}/commits/{head_sha}/status").get("statuses", [])
+    except GitHubError:
+        statuses = []
+    failing = [s.get("context", "") for s in statuses if s.get("state") in ("failure", "error")]
+    for s in statuses:
+        state = s.get("state")
+        context = s.get("context", "status")
+        if NOT_CI.search(context):
+            continue
+        if state in ("failure", "error") and any(c.startswith(context + "/") for c in failing):
+            continue          # an overall status (buildkite/app) that only repeats a failing step below it
+        provider = context.split("/")[0] or "an external CI service"
+        out.append(entry(context, provider, state != "pending", STATE_TO_CONCLUSION.get(state, state), s.get("target_url")))
+    return out
 
 
 def pipeline_history(client: GitHubClient, owner: str, repo: str, branch: str,

@@ -1,11 +1,16 @@
 """All settings in one place. Values come from backend/.env (or environment variables)."""
 from functools import lru_cache
+from pathlib import Path
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
+# backend/ folder: .env and data/ are found here wherever the server or CLI is started from
+BACKEND_DIR = Path(__file__).resolve().parents[2]
+
+
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(env_file=(".env", str(BACKEND_DIR / ".env")), extra="ignore")
 
     # AI model (Ollama)
     ollama_base_url: str = "http://127.0.0.1:11434"
