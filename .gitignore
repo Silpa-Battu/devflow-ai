@@ -28,3 +28,6 @@ Thumbs.db
 
 # Generated evaluation output (docs/evaluation.md is the published report)
 backend/evaluation/results.json
+
+demo/*.zip
+demo/_video/
