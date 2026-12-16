@@ -75,6 +75,13 @@ explanation is shown instead. Findings and CI failures in the dashboard have an 
 **4. Dashboard and API.** Paste a PR link, run the AI review, see CI failures with log evidence, and
 record the human approve/reject decision with an audit trail (see *Run it locally* below).
 
+## Live demo
+
+[`demo/`](demo/) contains **ShopLite**, a small Android app with a pull request full of realistic release
+mistakes (a hardcoded payment secret, a debuggable release build, cleartext traffic and more). One script turns it
+into a real repository; push it to GitHub and DevFlow AI blocks the PR with line-by-line findings.
+See [demo/README.md](demo/README.md).
+
 ## How DevFlow AI fits with the tools you already use
 
 | Tool | What it does | What DevFlow adds |

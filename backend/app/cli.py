@@ -75,6 +75,8 @@ def run_check(repo: Path, base: Optional[str], head: str, ai: bool, max_files: i
              f"{cfg['ignored_by_path'] + cfg['disabled_by_rule']} findings suppressed)")
     for w in cfg["warnings"]:
         _say(f"  warning: {w}")
+    for s in cfg.get("inline_suppressions", []):
+        _say(f"  accepted in code: {s['rule_id']} at {s['file_path']}:{s['line']} ({s['reason']})")
     _say(f"  mobile rules: {len(findings)} finding(s)")
 
     review_info = None

@@ -1,0 +1,6 @@
+# DevFlow AI settings for this repository.
+fail_on: blocked                    # fail the PR check only when DevFlow says "blocked"
+critical_paths:                     # code the team treats as high-stakes: raises the risk score
+  - app/src/main/java/com/shoplite/app/payment/**
+ignore_paths:
+  - docs/**

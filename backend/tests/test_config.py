@@ -98,3 +98,14 @@ def test_ignore_comment_for_another_rule_does_not_hide(risky_android_repo):
     subprocess.run(["git", "-c", "user.name=T", "-c", "user.email=t@e.com", "commit", "-q", "--amend", "--no-edit", "-a"],
                    cwd=risky_android_repo, check=True, capture_output=True)
     assert "SEC-001" in {f["rule_id"] for f in run_rules(risky_android_repo)["findings"]}
+
+
+def test_cli_lists_code_accepted_findings(risky_android_repo, capsys):
+    from app.cli import main
+    api = risky_android_repo / "app/src/main/java/com/demo/Api.kt"
+    api.write_text(api.read_text().replace('const val API_KEY', '// devflow-ignore: SEC-001 demo key\n    const val API_KEY'))
+    subprocess.run(["git", "-c", "user.name=T", "-c", "user.email=t@e.com", "commit", "-q", "--amend", "--no-edit", "-a"],
+                   cwd=risky_android_repo, check=True, capture_output=True)
+    main(["check", "--repo", str(risky_android_repo), "--base", "HEAD~1"])
+    out = capsys.readouterr()
+    assert "accepted in code: SEC-001" in (out.out + getattr(out, "err", ""))

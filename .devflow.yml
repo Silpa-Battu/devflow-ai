@@ -1,0 +1,3 @@
+# DevFlow AI checking itself. The demo app deliberately contains release mistakes, so it is not checked here.
+ignore_paths:
+  - demo/**
